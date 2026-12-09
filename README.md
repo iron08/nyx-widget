@@ -2,34 +2,34 @@
 
 Nyx est une petite capsule façon *Dynamic Island* qui vit en haut de ton écran Windows. Elle a des yeux, des humeurs, affiche ta musique, gère tes minuteurs, rappels, notes et post-it, et peut même discuter avec toi, **sans rien envoyer sur Internet**.
 
-- 🪶 **Léger** : un seul script, rien à installer (PowerShell est déjà dans Windows)
-- 🔒 **Privé** : tout reste sur ton PC, aucune donnée envoyée nulle part
-- 🆓 **Gratuit et open source** (licence MIT)
-- 🙈 **Ne touche pas à ton PC** : il n'ouvre pas tes fichiers et ne contrôle pas tes applis
+-  **Léger** : un seul script, rien à installer (PowerShell est déjà dans Windows)
+-  **Privé** : tout reste sur ton PC, aucune donnée envoyée nulle part
+-  **Gratuit et open source** (licence MIT)
+-  **Ne touche pas à ton PC** : il n'ouvre pas tes fichiers et ne contrôle pas tes applis
 
-> 💡 Ajoute ici une capture ou un GIF de Nyx : c'est ce qui donne le plus envie de l'essayer !
+>  Ajoute ici une capture ou un GIF de Nyx : c'est ce qui donne le plus envie de l'essayer !
 
 ---
 
-## ✨ Ce qu'il sait faire
+## Ce qu'il sait faire
 
-**🎵 Musique** : il affiche ce que tu écoutes (Spotify, YouTube, Deezer, Apple Music… tout ce qui passe par les contrôles multimédia de Windows), avec la pochette, le titre et les boutons ⏮ ⏯ ⏭. Une barre de progression suit la chanson, et Nyx **danse sur le vrai son**.
+** Musique** : il affiche ce que tu écoutes (Spotify, YouTube, Deezer, Apple Music… tout ce qui passe par les contrôles multimédia de Windows), avec la pochette, le titre et les boutons ⏮ ⏯ ⏭. Une barre de progression suit la chanson, et Nyx **danse sur le vrai son**.
 
-**⏱️ Temps** : minuteurs, chrono, rappels datés, comptes à rebours (« J-11 ») et mode focus.
+** Temps** : minuteurs, chrono, rappels datés, comptes à rebours (« J-11 ») et mode focus.
 
-**🗒️ Notes** : post-it rapides sous la capsule, et post-it à coller sur le bureau (déplaçables, 6 couleurs).
+** Notes** : post-it rapides sous la capsule, et post-it à coller sur le bureau (déplaçables, 6 couleurs).
 
-**🧮 Pratique** : calculs (« 15 % de 80 »), conversions (« 5 miles en km »), historique du presse-papiers, liste de courses qui se décoche chaque lundi.
+** Pratique** : calculs (« 15 % de 80 »), conversions (« 5 miles en km »), historique du presse-papiers, liste de courses qui se décoche chaque lundi.
 
-**🎮 Jeux** : morpion (contre Nyx ou à 2), chifoumi, devine le nombre, test de réflexes, dés et pile ou face.
+** Jeux** : morpion (contre Nyx ou à 2), chifoumi, devine le nombre, test de réflexes, dés et pile ou face.
 
-**💬 Discussion** *(optionnel)* : avec [Ollama](https://ollama.com), Nyx peut répondre à tes questions, toujours 100 % en local. Il le lance tout seul quand tu lui parles et le referme après quelques minutes.
+** Discussion** *(optionnel)* : avec [Ollama](https://ollama.com), Nyx peut répondre à tes questions, toujours 100 % en local. Il le lance tout seul quand tu lui parles et le referme après quelques minutes.
 
-**😺 Personnalité** : ses yeux suivent ta souris ; il s'ennuie, bâille, s'endort, change d'humeur chaque jour, porte un bonnet en hiver et des lunettes de soleil à midi… Avatar *yeux* ou *chat*.
+** Personnalité** : ses yeux suivent ta souris ; il s'ennuie, bâille, s'endort, change d'humeur chaque jour, porte un bonnet en hiver et des lunettes de soleil à midi… Avatar *yeux* ou *chat*.
 
-**🎨 Look** : effet *Liquid Glass*, translucide ou opaque, capsule flottante ou collée en haut, et un menu **Personnaliser…** avec aperçu en direct et 6 styles prêts.
+** Look** : effet *Liquid Glass*, translucide ou opaque, capsule flottante ou collée en haut, et un menu **Personnaliser…** avec aperçu en direct et 6 styles prêts.
 
-**🕹️ Mode jeu** : quand un jeu est en plein écran, Nyx se fait discret tout seul.
+** Mode jeu** : quand un jeu est en plein écran, Nyx se fait discret tout seul.
 
 ---
 
@@ -41,7 +41,7 @@ Nyx est une petite capsule façon *Dynamic Island* qui vit en haut de ton écran
 
 Nyx s'installe dans ton dossier utilisateur (pas besoin d'être administrateur), ajoute un raccourci dans le menu Démarrer et te propose de se lancer au démarrage de Windows.
 
-> ⚠️ Windows peut afficher « Windows a protégé votre ordinateur », parce que le fichier vient d'Internet et n'est pas signé. Clique sur **Informations complémentaires → Exécuter quand même**. Tout le code est lisible dans `Nyx.ps1`.
+> Windows peut afficher « Windows a protégé votre ordinateur », parce que le fichier vient d'Internet et n'est pas signé. Clique sur **Informations complémentaires → Exécuter quand même**. Tout le code est lisible dans `Nyx.ps1`.
 
 **Configuration requise** : Windows 10 ou 11. C'est tout.
 
