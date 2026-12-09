@@ -1,0 +1,203 @@
+﻿# =====================================================================
+#  CERVEAU DE NYX — phrases d'exemple pour sa mini IA
+#  Format :  intention | phrase
+#  Ajoute tes propres phrases, puis redémarre Nyx : il les apprend tout seul.
+#  Pas besoin des chiffres exacts : « 10 min » ou « 25 min », c'est pareil pour lui.
+# =====================================================================
+
+timer | mets un minuteur de 10 minutes
+timer | lance un timer 5 min
+timer | minuteur 20 min pour les pâtes
+timer | préviens moi dans 10 minutes
+timer | sonne dans 15 min
+timer | mets un truc pour les pâtes dans 10 min
+timer | réveille moi dans 20 minutes
+timer | lance un chrono de 3 minutes
+timer | compte à rebours 30 secondes
+timer | fais sonner dans 1 heure
+timer | mets une alarme dans 45 min
+timer | timer 2 min thé
+timer | dis moi quand les 10 minutes sont passées
+timer | j'ai besoin d'un minuteur de 8 min
+timer | lance 25 min de travail
+timer | pomodoro 25 minutes
+timer | cuisson 12 minutes
+timer | les oeufs 9 min
+timer | mets moi 5 minutes
+timer | minute de pause 10 min
+timer | tu peux lancer un minuteur de 10 min
+timer | sonne moi dans une demi heure
+timer | un quart d'heure stp
+timer | petite sieste de 20 min réveille moi
+
+reminder | rappelle moi demain à 18h d'appeler maman
+reminder | rappel lundi 14h dentiste
+reminder | fais moi penser à sortir les poubelles ce soir
+reminder | n'oublie pas de me dire d'acheter du pain demain
+reminder | il faut que je rende mon devoir le 12/01
+reminder | je dois appeler le médecin vendredi à 10h
+reminder | rappelle moi dans 20 min de sortir le linge
+reminder | préviens moi demain matin pour le rendez vous
+reminder | fais moi penser au cadeau le 24 décembre
+reminder | note que j'ai foot samedi à 15h
+reminder | dis moi de boire de l'eau dans 1 heure
+reminder | rappel anniversaire de léa le 3 mars
+reminder | faut que je pense à payer le loyer le 5
+reminder | n'oublie pas mon match ce soir 21h
+reminder | mets un rappel pour la réunion à 9h30
+reminder | rappelle moi d'envoyer le mail cet après-midi
+reminder | souviens toi que j'ai piscine mercredi 17h
+reminder | ajoute un rappel demain réviser les maths
+
+list | mes rappels
+list | qu'est ce que j'ai de prévu
+list | montre moi mes rappels
+list | j'ai quoi demain
+list | liste des rappels
+list | c'est quoi mes prochains rappels
+list | j'ai des rappels
+list | quoi de prévu
+list | j'ai un rendez vous aujourd'hui
+list | j'ai quelque chose aujourd'hui
+list | j'ai quelque chose de prévu demain
+list | c'est quoi mon programme
+list | qu'est ce que je dois faire aujourd'hui
+list | j'ai rien oublié
+list | j'ai un truc ce soir
+list | qu'est ce qui m'attend
+
+cancel_timer | annule le minuteur
+cancel_timer | arrête le timer
+cancel_timer | stop le chrono
+cancel_timer | coupe le minuteur
+cancel_timer | laisse tomber le minuteur
+cancel_timer | enlève le timer
+cancel_timer | plus besoin du minuteur
+
+delete_reminder | supprime le rappel 2
+delete_reminder | efface le rappel numéro 1
+delete_reminder | enlève le rappel 3
+delete_reminder | retire le rappel 1
+delete_reminder | annule le rappel 2
+
+clear_reminders | efface tous les rappels
+clear_reminders | supprime tous mes rappels
+clear_reminders | vide la liste des rappels
+clear_reminders | oublie tous les rappels
+
+time | quelle heure il est
+time | il est quelle heure
+time | t'as l'heure
+time | on est quel jour
+time | c'est quoi la date
+time | quel jour on est
+
+play | mets la musique
+play | relance la musique
+play | reprends la musique
+play | play
+play | remets le son
+play | lance la musique
+
+pause | pause
+pause | mets en pause
+pause | arrête la musique
+pause | coupe la musique
+pause | stop la musique
+pause | chut
+
+next | musique suivante
+next | suivant
+next | passe la musique
+next | skip
+next | change de musique
+next | next
+next | j'aime pas cette musique
+
+prev | musique précédente
+prev | précédent
+prev | remets la musique d'avant
+prev | reviens en arrière
+prev | la chanson d'avant
+
+help | aide
+help | qu'est ce que tu sais faire
+help | tu sers à quoi
+help | comment ça marche
+help | t'as quoi comme commandes
+help | je peux te demander quoi
+
+settings | ouvre les réglages
+settings | change ton style
+settings | je veux te personnaliser
+settings | change ta couleur
+settings | paramètres
+settings | ouvre le thème
+
+capture | mode capture
+capture | je veux faire une capture d'écran
+capture | prends une photo de toi
+capture | screen
+
+hello | salut
+hello | coucou
+hello | bonjour
+hello | yo
+hello | hey nyx
+hello | bonsoir
+hello | wesh
+hello | re
+
+thanks | merci
+thanks | merci beaucoup
+thanks | trop bien merci
+thanks | t'es le meilleur
+thanks | cimer
+thanks | thx
+thanks | super merci
+
+howareyou | ça va
+howareyou | comment tu vas
+howareyou | tu vas bien
+howareyou | quoi de neuf
+howareyou | la forme
+
+who | t'es qui
+who | qui es tu
+who | c'est quoi ton nom
+who | tu t'appelles comment
+who | t'es quoi
+
+goodnight | bonne nuit
+goodnight | je vais dormir
+goodnight | à demain
+goodnight | dodo
+goodnight | je vais me coucher
+
+joke | raconte une blague
+joke | fais moi rire
+joke | une blague
+joke | dis un truc drôle
+joke | je m'ennuie
+
+love | je t'aime
+love | t'es mignon
+love | t'es trop beau
+love | t'es cool
+
+note | note acheter du lait
+note | écris que je dois rappeler le plombier
+note | ajoute une note pain et oeufs
+note | garde en tête le code wifi
+note | retiens que le colis arrive
+note | pense bête acheter des piles
+note | note quelque part le nom du film
+note | mets ça dans mes notes
+
+event | vacances le 20/12
+event | mon anniversaire le 3 mars
+event | compte les jours jusqu'au 14/02
+event | combien de jours avant le concert du 5 avril
+event | le voyage c'est le 12 juillet
+event | j-combien avant noël le 25/12
+event | la rentrée c'est le 2 septembre
