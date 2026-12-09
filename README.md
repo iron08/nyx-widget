@@ -33,7 +33,7 @@ Nyx est une petite capsule façon *Dynamic Island* qui vit en haut de ton écran
 
 ---
 
-## 📥 Installation
+##  Installation
 
 1. Clique sur **Code → Download ZIP** en haut de cette page, ou télécharge la dernière version dans **Releases**.
 2. Fais un clic droit sur le ZIP, puis **Extraire tout…**
@@ -67,7 +67,7 @@ Double-clique sur `Desinstaller.cmd` dans `%LOCALAPPDATA%\Nyx`.
 
 ---
 
-## 🗣️ Comment lui parler
+##  Comment lui parler
 
 Clique sur Nyx, ou fais **Ctrl+Alt+N**, puis écris normalement. Quelques exemples :
 
@@ -90,13 +90,13 @@ Nyx a sa propre **mini IA** (quelques Ko, instantanée) pour comprendre les phra
 
 ---
 
-## 🎨 Personnaliser
+##  Personnaliser
 
 Clic droit sur l'icône de Nyx près de l'horloge, puis **Personnaliser…** : couleurs, matière, avatar, taille des yeux, déco de saison, raccourci clavier, cerveau… avec un aperçu en direct. Tout est enregistré dans `theme.txt`.
 
 ---
 
-## 🔒 Vie privée
+##  Vie privée
 
 - Aucune connexion à Internet. Seule exception : si tu installes Ollama, son téléchargement initial.
 - Tes rappels, notes, courses et événements sont dans des fichiers `.json` à côté de Nyx, sur ton PC.
@@ -106,7 +106,7 @@ Clic droit sur l'icône de Nyx près de l'horloge, puis **Personnaliser…** : c
 
 ---
 
-## 🛠️ Problèmes ?
+##  Problèmes ?
 
 - Lance **`Nyx-debug.cmd`** pour voir les erreurs, et regarde le fichier **`nyx.log`**.
 - Nyx ne s'affiche pas par-dessus un jeu ? Mets le jeu en mode **plein écran fenêtré** ou **sans bordure**.
@@ -114,6 +114,6 @@ Clic droit sur l'icône de Nyx près de l'horloge, puis **Personnaliser…** : c
 
 ---
 
-## 📄 Licence
+##  Licence
 
 MIT : libre d'utiliser, de modifier et de partager.
