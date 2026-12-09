@@ -1,0 +1,10 @@
+# Données personnelles de chaque utilisateur : ne jamais publier
+reminders.json
+notes.json
+events.json
+memory.json
+courses.json
+*.log
+*.tmp
+state.txt
+cmd.ini
