@@ -7,7 +7,15 @@
 # =====================================================================
 $ErrorActionPreference = 'Stop'
 $dir = $PSScriptRoot
-$logFile = Join-Path $dir 'nyx.log'
+# Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
+# (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
+$dataDir = Join-Path $env:APPDATA 'Nyx'
+if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null }
+foreach ($f in 'theme.txt', 'reminders.json', 'notes.json', 'events.json', 'memory.json', 'courses.json', 'alarm.wav') {
+    $src = Join-Path $dir $f; $dst = Join-Path $dataDir $f
+    if ((Test-Path $src) -and -not (Test-Path $dst)) { try { Copy-Item $src $dst } catch {} }
+}
+$logFile = Join-Path $dataDir 'nyx.log'
 function Log($m) { try { Add-Content -Path $logFile -Value ("[{0}] {1}" -f (Get-Date -Format 'dd/MM HH:mm:ss'), $m) -Encoding UTF8 } catch {} }
 
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
@@ -305,9 +313,9 @@ $T = [ordered]@{
     Text = '#FFFFFF'; SubText = '#B9B9C3'; Border = '#00FFFFFF'; BorderWidth = '0'; InputBackground = '#1E1E24'
     Font = 'Segoe UI'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; EyeRoundness = '1'
     WidthIdle = '84'; WidthWide = '150'; Height = '30'; OpenWidth = '380'; OpenHeight = '112'
-    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'
+    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'
 }
-$themeFile = Join-Path $dir 'theme.txt'
+$themeFile = Join-Path $dataDir 'theme.txt'
 if (Test-Path $themeFile) {
     foreach ($line in Get-Content $themeFile -Encoding UTF8) {
         if ($line -match '^\s*#' -or $line -notmatch '=') { continue }
@@ -456,7 +464,7 @@ $U.Input.SelectionBrush = $accent
 
 # Yeux (sclère, pupille, reflet, paupières)
 if ($T.Avatar -notin 'eyes', 'cat') { $T.Avatar = 'eyes' }
-if ($T.Avatar -eq 'cat') { $T.EyeWidth = '11'; $T.EyeHeight = '9'; $T.EyeGap = '10'; $T.EyeStyle = 'simple' }
+if ($T.Avatar -eq 'cat') { $T.EyeWidth = '11'; $T.EyeHeight = '9'; $T.EyeGap = '10' }
 $script:ears = @(); $script:whiskerRot = @()
 $EW = N 'EyeWidth'; $EH = N 'EyeHeight'; $EG = N 'EyeGap'; $detailed = ($T.EyeStyle -ne 'simple')
 $ECX = 24
@@ -465,6 +473,7 @@ $eyeBr = Br $T.Eyes; $pupilBr = Br $T.Pupil; $lidBr = Br $T.Background
 $WPF = 'System.Windows'
 $blinkScale = New-Object System.Windows.Media.ScaleTransform(1, 1)
 $pupilLook = New-Object System.Windows.Media.TranslateTransform
+$pupilMouse = New-Object System.Windows.Media.TranslateTransform
 $pupilScale = New-Object System.Windows.Media.ScaleTransform(1, 1)
 $bottomMove = New-Object System.Windows.Media.TranslateTransform(0, $EH)
 $eyes = @{}
@@ -480,14 +489,15 @@ foreach ($side in @(@('L', -1), @('R', 1))) {
     $sclera = New-Object System.Windows.Controls.Border; $sclera.Background = $eyeBr
     $null = $g.Children.Add($sclera)
     if ($detailed) {
-        $pw = [math]::Round($EW * 0.62, 1); $ph = [math]::Min($EH * 0.62, $pw * 1.2)
+        if ($T.Avatar -eq 'cat') { $pw = [math]::Max(1.8, $EW * 0.24); $ph = $EH * 0.9 }   # pupille fendue de chat
+        else { $pw = [math]::Round($EW * 0.66, 1); $ph = [math]::Min($EH * 0.66, $pw * 1.2) }
         $iris = New-Object System.Windows.Controls.Grid
         $iris.Width = $pw; $iris.Height = $ph; $iris.HorizontalAlignment = 'Center'; $iris.VerticalAlignment = 'Center'
-        $itf = New-Object System.Windows.Media.TransformGroup; $itf.Children.Add($pupilScale); $itf.Children.Add($pupilLook)
+        $itf = New-Object System.Windows.Media.TransformGroup; $itf.Children.Add($pupilScale); $itf.Children.Add($pupilLook); $itf.Children.Add($pupilMouse)
         $iris.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $iris.RenderTransform = $itf
         $pup = New-Object System.Windows.Shapes.Ellipse; $pup.Fill = $pupilBr
         $hl = New-Object System.Windows.Shapes.Ellipse; $hl.Fill = $eyeBr
-        $hl.Width = [math]::Max(1.6, $pw * 0.36); $hl.Height = $hl.Width
+        $hl.Width = [math]::Max(1.4, [math]::Min($pw, $ph) * 0.42); $hl.Height = $hl.Width
         $hl.HorizontalAlignment = 'Right'; $hl.VerticalAlignment = 'Top'; $hl.Margin = New-Object System.Windows.Thickness(0, ($ph * 0.08), ($pw * 0.08), 0)
         $null = $iris.Children.Add($pup); $null = $iris.Children.Add($hl)
         $null = $g.Children.Add($iris)
@@ -646,7 +656,7 @@ $timers = New-Object System.Collections.ArrayList
 $reminders = New-Object System.Collections.ArrayList
 $alerts = New-Object System.Collections.Queue
 $fr = [Globalization.CultureInfo]'fr-FR'
-$remFile = Join-Path $dir 'reminders.json'
+$remFile = Join-Path $dataDir 'reminders.json'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 if (Test-Path $remFile) {
@@ -758,7 +768,7 @@ function Media-Cmd($what) { $Shared.cmd = $what }
 
 # ------------------------- Cerveau -------------------------
 function Play-Sound {
-    $wav = Join-Path $dir 'alarm.wav'
+    $wav = Join-Path $dataDir 'alarm.wav'
     if (Test-Path $wav) { (New-Object System.Media.SoundPlayer $wav).Play() } else { [System.Media.SystemSounds]::Exclamation.Play() }
 }
 function Reply($l1, $l2, $sec = 5, $mood = 'normal') {
@@ -948,8 +958,13 @@ function Handle-Say([string]$raw) {
 
 # ------------------------- Mini IA (comprend les phrases libres) -------------------------
 $brainFile = Join-Path $dir 'intents.txt'
+$myBrainFile = Join-Path $dataDir 'mes-phrases.txt'
+if (-not (Test-Path $myBrainFile)) {
+    $hdr = "# Tes phrases à toi pour la mini IA de Nyx (gardées même après une mise à jour)`r`n# Format :  intention | phrase      Exemple :  timer | lance la cuisson 10 min`r`n# Intentions : timer, reminder, list, note, event, play, pause, next, prev, time, help, hello, thanks, joke, goodnight…`r`n"
+    [System.IO.File]::WriteAllText($myBrainFile, $hdr, (New-Object System.Text.UTF8Encoding($true)))
+}
 $script:brain = New-Object NyxBrain
-try { if (Test-Path $brainFile) { $script:brain.Train($brainFile) } } catch { Log "Cerveau : $_" }
+try { if (Test-Path $brainFile) { $script:brain.Train($brainFile) }; $script:brain.Train($myBrainFile) } catch { Log "Cerveau : $_" }
 Log "Cerveau : $($script:brain.Examples) phrases apprises."
 
 function Words-ToDigits([string]$s) {
@@ -1133,13 +1148,13 @@ function Check-Brain {
 }
 
 # ------------------------- Notes, post-it et événements -------------------------
-$notesFile = Join-Path $dir 'notes.json'; $eventsFile = Join-Path $dir 'events.json'; $memFile = Join-Path $dir 'memory.json'
+$notesFile = Join-Path $dataDir 'notes.json'; $eventsFile = Join-Path $dataDir 'events.json'; $memFile = Join-Path $dataDir 'memory.json'
 $notes = New-Object System.Collections.ArrayList
 $events = New-Object System.Collections.ArrayList
 $memory = @{ lastGreet = '' }
 try { if (Test-Path $notesFile) { foreach ($n in @(Get-Content $notesFile -Raw -Encoding UTF8 | ConvertFrom-Json)) { if ($n.Text) { $null = $notes.Add([pscustomobject]@{ Id = [string]$n.Id; Text = [string]$n.Text; Done = [bool]$n.Done; Pinned = [bool]$n.Pinned; X = $n.X; Y = $n.Y; Color = [string]$n.Color }) } } } } catch { Log "Notes : $_" }
 try { if (Test-Path $eventsFile) { foreach ($e in @(Get-Content $eventsFile -Raw -Encoding UTF8 | ConvertFrom-Json)) { if ($e.Label) { $null = $events.Add([pscustomobject]@{ Label = [string]$e.Label; Date = [datetime]::Parse($e.Date, $inv).Date }) } } } } catch { Log "Événements : $_" }
-try { if (Test-Path $memFile) { $m = Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($m.lastGreet) { $memory.lastGreet = [string]$m.lastGreet }; if ($m.reflexBest) { $memory.reflexBest = [int]$m.reflexBest } } } catch {}
+try { if (Test-Path $memFile) { $m = Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($m.lastGreet) { $memory.lastGreet = [string]$m.lastGreet }; if ($m.reflexBest) { $memory.reflexBest = [int]$m.reflexBest }; if ($null -ne $m.posX) { $memory.posX = [double]$m.posX; $memory.posY = [double]$m.posY } } } catch {}
 function Save-Notes { [System.IO.File]::WriteAllText($notesFile, (ConvertTo-Json -InputObject @($notes) -Depth 3), $utf8) }
 function Save-Events { $data = @($events | Sort-Object Date | ForEach-Object { @{ Label = $_.Label; Date = $_.Date.ToString('yyyy-MM-dd') } }); [System.IO.File]::WriteAllText($eventsFile, (ConvertTo-Json -InputObject $data -Depth 3), $utf8) }
 function Save-Memory { [System.IO.File]::WriteAllText($memFile, (ConvertTo-Json -InputObject $memory), $utf8) }
@@ -1594,7 +1609,7 @@ $mouseLook = New-Object System.Windows.Media.TranslateTransform
 $stretch = New-Object System.Windows.Media.ScaleTransform(1, 1, $ECX, ($CH / 2))
 $danceTf = New-Object System.Windows.Media.TranslateTransform
 $innerTf.Children.Add($mouseLook); $innerTf.Children.Add($stretch); $innerTf.Children.Add($danceTf)
-$S.mx = 0; $S.my = 0; $S.mouseNear = $false
+$S.mx = 0; $S.my = 0; $S.px = 0; $S.py = 0; $S.mouseNear = $false; $S.downPt = $null; $S.dragged = $false
 function Stretch-Wake {
     $a = New-Object System.Windows.Media.Animation.DoubleAnimation; $a.To = 1.35; $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(260)); $a.AutoReverse = $true; $a.EasingFunction = $easeSine
     $b = New-Object System.Windows.Media.Animation.DoubleAnimation; $b.To = 0.6; $b.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(260)); $b.AutoReverse = $true; $b.EasingFunction = $easeSine
@@ -1611,8 +1626,13 @@ $mouseTimer.Add_Tick({
         $dx = $c.X - $px; $dy = $c.Y - $py; $dist = [math]::Sqrt($dx * $dx + $dy * $dy)
         $near = $dist -lt 320 * $d -and $S.mood -notin 'sleep', 'closed', 'wow'
         if ($dist -lt 320 * $d) { $S.lastActive = Get-Date }
-        if ($near) { $f = [math]::Min(1, $dist / (120 * $d)); $tx = $dx / [math]::Max(1, $dist) * 3 * $f; $ty = $dy / [math]::Max(1, $dist) * 2 * $f }
-        else { $tx = 0; $ty = 0 }
+        $nx = 0; $ny = 0
+        if ($near) { $f = [math]::Min(1, $dist / (120 * $d)); $nx = $dx / [math]::Max(1, $dist) * $f; $ny = $dy / [math]::Max(1, $dist) * $f }
+        if ($detailed) {
+            # mode pupilles : ce sont les pupilles qui regardent la souris, les yeux bougent à peine
+            $tx = $nx * 0.8; $ty = $ny * 0.5; $px = $nx * $EW * 0.24; $py = $ny * $EH * 0.2
+            if ([math]::Abs($px - $S.px) -gt 0.15 -or [math]::Abs($py - $S.py) -gt 0.15) { $S.px = $px; $S.py = $py; Anim $pupilMouse $P.TX $px 120; Anim $pupilMouse $P.TY $py 120 }
+        } else { $tx = $nx * 3; $ty = $ny * 2 }
         if ([math]::Abs($tx - $S.mx) -gt 0.25 -or [math]::Abs($ty - $S.my) -gt 0.25) { $S.mx = $tx; $S.my = $ty; Anim $mouseLook $P.TX $tx 140; Anim $mouseLook $P.TY $ty 140 }
         $S.mouseNear = $near
     } catch { }
@@ -1854,7 +1874,7 @@ function Try-Random([string]$raw) {
 }
 
 # ------------------------- Liste de courses (se décoche chaque lundi) -------------------------
-$coursesFile = Join-Path $dir 'courses.json'
+$coursesFile = Join-Path $dataDir 'courses.json'
 $courses = New-Object System.Collections.ArrayList
 $script:coursesWeek = ''
 function Week-Key($d) { $cal = [Globalization.CultureInfo]::InvariantCulture.Calendar; "$($d.Year)-$($cal.GetWeekOfYear($d, 'FirstFourDayWeek', 'Monday'))" }
@@ -2234,6 +2254,7 @@ $lookTimer.Add_Tick({
     $rx = $EW * 0.22; $ry = $EH * 0.16
     switch ($S.mood) {
         'normal' {
+            if ($S.mouseNear) { Anim $pupilLook $P.TX 0 200; Anim $pupilLook $P.TY 0 200; break }
             if ($detailed) { Anim $pupilLook $P.TX ($rnd.NextDouble() * 2 * $rx - $rx) 140; Anim $pupilLook $P.TY ($rnd.NextDouble() * 2 * $ry - $ry) 140 }
             if ($rnd.Next(3) -eq 0 -or -not $detailed) { Anim $eyesLook $P.TX ($rnd.Next(-3, 4)) 180 }
         }
@@ -2385,8 +2406,23 @@ $win.Add_Deactivated({ Stop-Typing })
 
 $U.Stack.Add_MouseEnter({ $S.hover = $true; Tick })
 $U.Stack.Add_MouseLeave({ $S.hover = $false; Tick })
+# Capsule flottante : clic-glisser pour la déplacer (un simple clic ouvre toujours la saisie)
+$U.Pill.Add_PreviewMouseLeftButtonDown({ $S.downPt = [System.Windows.Forms.Cursor]::Position; $S.dragged = $false })
+$U.Pill.Add_PreviewMouseMove({ param($s2, $e2)
+    if (-not $float -or $T.LockPos -eq '1' -or $S.typing -or -not $S.downPt -or $e2.LeftButton -ne 'Pressed') { return }
+    $c = [System.Windows.Forms.Cursor]::Position
+    if ([math]::Abs($c.X - $S.downPt.X) + [math]::Abs($c.Y - $S.downPt.Y) -lt 8) { return }
+    $S.downPt = $null; $S.dragged = $true
+    try { $win.DragMove() } catch {}
+    $memory.posX = [math]::Round($win.Left); $memory.posY = [math]::Round($win.Top); Save-Memory
+})
+function Reset-Position {
+    $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $WinW) / 2; $win.Top = 0
+    $memory.Remove('posX'); $memory.Remove('posY'); Save-Memory
+}
 $U.Pill.Add_MouseLeftButtonUp({
     param($sender, $e)
+    if ($S.dragged) { $S.dragged = $false; return }
     if ($alerts.Count -gt 0) { $null = $alerts.Dequeue(); if ($alerts.Count -gt 0) { Play-Sound }; Tick; return }
     Start-Typing
 })
@@ -2439,7 +2475,17 @@ $miCourses.Add_Click({ Show-Courses })
 $miBook = $menu.Items.Add('Livre des commandes')
 $miBook.Add_Click({ Show-Book })
 $miTeach = $menu.Items.Add('Lui apprendre des phrases (intents.txt)')
-$miTeach.Add_Click({ Start-Process notepad.exe "`"$brainFile`"" })
+$miTeach.Add_Click({ Start-Process notepad.exe "`"$myBrainFile`"" })
+$miLock = New-Object System.Windows.Forms.ToolStripMenuItem 'Verrouiller la position'
+$miLock.Checked = ($T.LockPos -eq '1')
+$miLock.Add_Click({
+    $T.LockPos = $(if ($T.LockPos -eq '1') { '0' } else { '1' }); $miLock.Checked = ($T.LockPos -eq '1')
+    try { Set-ThemeKey 'LockPos' $T.LockPos } catch { Log "Verrou : $_" }
+    Reply $(if ($T.LockPos -eq '1') { 'Position verrouillée' } else { 'Position déverrouillée' }) $(if ($T.LockPos -eq '1') { 'Je ne bouge plus' } else { 'Clic-glisser pour me déplacer' }) 3 'happy'
+})
+$null = $menu.Items.Add($miLock)
+$miPos = $menu.Items.Add('Remettre Nyx en haut au centre')
+$miPos.Add_Click({ Reset-Position })
 $miSnap = $menu.Items.Add('Mode capture d''écran (10 s)')
 $miSnap.Add_Click({ Start-SnapMode })
 $miReload = $menu.Items.Add('Redémarrer')
@@ -2464,9 +2510,9 @@ $tray.Add_MouseDoubleClick({ Show-Settings })
 
 # ------------------------- Fenêtre de personnalisation -------------------------
 $ThemeOrder = 'Name', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
-    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode'
+    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos'
 $Presets = [ordered]@{
-    'Liquid Glass' = @{ Glass = '2'; Float = '1'; Background = '#000000'; BackgroundOpacity = '0.3'; EyeStyle = 'simple'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#C8C8D0'; EyeRoundness = '1'; InputBackground = '#30303A' }
+    'Liquid Glass' = @{ Glass = '2'; Float = '1'; Background = '#000000'; BackgroundOpacity = '0.3'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#C8C8D0'; EyeRoundness = '1'; InputBackground = '#30303A' }
     'Noir pur'  = @{ Glass = '0'; Float = '0'; Background = '#000000'; BackgroundOpacity = '1'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#B9B9C3'; EyeRoundness = '1'; InputBackground = '#1E1E24' }
     'Jarvis'    = @{ Glass = '1'; Background = '#04101A'; BackgroundOpacity = '0.75'; Eyes = '#5ADCFF'; Pupil = '#04101A'; Accent = '#5ADCFF'; Text = '#D2F5FF'; SubText = '#6EAAC3'; EyeRoundness = '0.4'; InputBackground = '#082436' }
     'Cyberpunk' = @{ Glass = '1'; Background = '#0C0612'; BackgroundOpacity = '0.85'; Eyes = '#FFE600'; Pupil = '#FF2878'; Accent = '#FF2878'; Text = '#FFF078'; SubText = '#00E6FF'; EyeRoundness = '0'; InputBackground = '#1E0A23' }
@@ -2475,6 +2521,14 @@ $Presets = [ordered]@{
 }
 $Swatches = '#FFFFFF', '#000000', '#1ED760', '#5ADCFF', '#3D7BFF', '#C896FF', '#FF2878', '#FF9F7A', '#FFE600', '#B9B9C3'
 
+function Set-ThemeKey($k, $v) {
+    # change une seule ligne de theme.txt sans toucher au reste
+    $lines = @(); if (Test-Path $themeFile) { $lines = @(Get-Content $themeFile -Encoding UTF8) }
+    $found = $false
+    $lines = @($lines | ForEach-Object { if ($_ -match "^\s*$k\s*=") { $found = $true; "$k = $v" } else { $_ } })
+    if (-not $found) { $lines += "$k = $v" }
+    [System.IO.File]::WriteAllLines($themeFile, $lines, (New-Object System.Text.UTF8Encoding($true)))
+}
 function Save-Theme($E) {
     $lines = @('# Thème de Nyx — modifiable depuis le menu « Personnaliser… » (clic droit sur l''icône)', '')
     foreach ($k in $ThemeOrder) { if ($E.Contains($k)) { $lines += "$k = $($E[$k])" } }
@@ -2577,8 +2631,8 @@ function Update-Preview {
             $eb = New-Object System.Windows.Controls.Border; $eb.Width = $ew; $eb.Height = $eh; $eb.Background = Br $E.Eyes
             $eb.CornerRadius = New-Object System.Windows.CornerRadius([math]::Min($ew, $eh) / 2 * $er)
             if ($E.Avatar -eq 'cat') { $eb.CornerRadius = New-Object System.Windows.CornerRadius(0); $eb.Clip = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0 {1} Q{2} {3} {0} {1} Q{2} {4} 0 {1} Z', $ew, ($eh / 2), ($ew / 2), (-$eh * 0.45), ($eh * 1.45))) }
-            elseif ($E.EyeStyle -eq 'detailed') {
-                $pp = New-Object System.Windows.Shapes.Ellipse; $pp.Width = $ew * 0.62; $pp.Height = [math]::Min($eh * 0.62, $ew * 0.74); $pp.Fill = Br $E.Pupil
+            if ($E.EyeStyle -eq 'detailed') {
+                $pp = New-Object System.Windows.Shapes.Ellipse; if ($E.Avatar -eq 'cat') { $pp.Width = [math]::Max(1.8, $ew * 0.24); $pp.Height = $eh * 0.9 } else { $pp.Width = $ew * 0.66; $pp.Height = [math]::Min($eh * 0.66, $ew * 0.79) }; $pp.Fill = Br $E.Pupil
                 $eb.Child = $pp
             }
             [System.Windows.Controls.Canvas]::SetLeft($eb, 24 + $sd * $eg - $ew / 2); [System.Windows.Controls.Canvas]::SetTop($eb, $h / 2 - $eh / 2)
@@ -2662,6 +2716,7 @@ function Build-Form {
     Add-Section 'Fond'
     Add-Choice 'Glass' 'Matière' @(@('2', 'Liquid Glass (Apple)'), @('1', 'Verre translucide'), @('0', 'Opaque'))
     Add-Choice 'StreamVisible' 'Stream / captures' @(@('1', 'Visible (OBS, Discord…)'), @('0', 'Caché (verre plus fidèle)'))
+    Add-Choice 'LockPos' 'Déplacement' @(@('0', 'Clic-glisser pour le déplacer'), @('1', 'Position verrouillée'))
     Add-Choice 'Float' 'Position' @(@('1', 'Flottante (capsule)'), @('0', 'Collée en haut (encoche)'))
     Add-Color 'Background' 'Couleur'
     Add-Slider 'BackgroundOpacity' 'Opacité' 0.2 1 0.05 '0.00'
@@ -2757,6 +2812,11 @@ $win.Add_Loaded({
         if ($script:earTimer) { $script:earTimer.Start() }
         $mouseTimer.Start(); if ($script:dance) { $script:dance.Start() }
         Place-TopDecor
+        if ($float -and $null -ne $memory.posX) {
+            $vl = [System.Windows.SystemParameters]::VirtualScreenLeft; $vt = [System.Windows.SystemParameters]::VirtualScreenTop
+            $vw = [System.Windows.SystemParameters]::VirtualScreenWidth; $vh = [System.Windows.SystemParameters]::VirtualScreenHeight
+            if ($memory.posX -ge $vl - $WinW / 2 -and $memory.posX -le $vl + $vw - $WinW / 2 -and $memory.posY -ge $vt - 20 -and $memory.posY -le $vt + $vh - 60) { $win.Left = $memory.posX; $win.Top = $memory.posY }
+        }
         $S.introUntil = (Get-Date).AddSeconds(1.3)
         # apparition : la capsule tombe du haut avec un rebond
         $drop = New-Object System.Windows.Media.TranslateTransform(0, -90); $U.Stack.RenderTransform = $drop

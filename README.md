@@ -35,7 +35,7 @@ Nyx est une petite capsule façon *Dynamic Island* qui vit en haut de ton écran
 
 **Personnalité** : ses yeux suivent ta souris ; il s'ennuie, bâille, s'endort, change d'humeur chaque jour, porte un bonnet en hiver et des lunettes de soleil à midi… Avatar *yeux* ou *chat*.
 
-**Look** : effet *Liquid Glass*, translucide ou opaque, capsule flottante ou collée en haut, et un menu **Personnaliser…** avec aperçu en direct et 6 styles prêts.
+**Look** : effet *Liquid Glass*, translucide ou opaque, capsule flottante (déplaçable d'un clic-glisser) ou collée en haut, et un menu **Personnaliser…** avec aperçu en direct et 6 styles prêts.
 
 **Mode jeu** : quand un jeu est en plein écran, Nyx se fait discret tout seul.
 
@@ -43,8 +43,9 @@ Nyx est une petite capsule façon *Dynamic Island* qui vit en haut de ton écran
 
 ## Installation
 
-1. Clique sur **Code → Download ZIP**en haut de cette page, ou télécharge la dernière version dans **Releases**.
-2. Fais un clic droit sur le ZIP, puis **Extraire tout…**3. Double-clique sur **`Installer.cmd`**.
+1. Clique sur **Code → Download ZIP** en haut de cette page, ou télécharge la dernière version dans **Releases**.
+2. Fais un clic droit sur le ZIP, puis **Extraire tout…**
+3. Double-clique sur **`Installer.cmd`**.
 
 Nyx s'installe dans ton dossier utilisateur (pas besoin d'être administrateur), ajoute un raccourci dans le menu Démarrer et te propose de se lancer au démarrage de Windows.
 
@@ -93,7 +94,7 @@ Clique sur Nyx, ou fais **Ctrl+Alt+N**, puis écris normalement. Quelques exempl
 | `focus 1h` | se fait discret |
 | `aide` | ouvre **le livre des commandes** |
 
-Nyx a sa propre **mini IA** (quelques Ko, instantanée) pour comprendre les phrases libres. Tu peux lui en apprendre de nouvelles dans `intents.txt`.
+Nyx a sa propre **mini IA** (quelques Ko, instantanée) pour comprendre les phrases libres. Tu peux lui en apprendre de nouvelles : clic droit sur l'icône, puis **Lui apprendre des phrases**.
 
 <p align="center">
   <img src="Img_readme/nyx_aide.png" width="600" alt="Le livre des commandes"><br>
@@ -111,7 +112,7 @@ Clic droit sur l'icône de Nyx près de l'horloge, puis **Personnaliser…** : c
 ## Vie privée
 
 - Aucune connexion à Internet. Seule exception : si tu installes Ollama, son téléchargement initial.
-- Tes rappels, notes, courses et événements sont dans des fichiers `.json` à côté de Nyx, sur ton PC.
+- Tes réglages, rappels, notes, courses et événements sont rangés dans `%APPDATA%\Nyx`, sur ton PC. Une mise à jour de Nyx ne les efface jamais.
 - L'historique du presse-papiers reste **en mémoire seulement** : il n'est jamais enregistré, et les copies des gestionnaires de mots de passe sont ignorées.
 - Pour la musique, Nyx lit uniquement le titre, l'artiste et la pochette via Windows.
 - Le mode jeu vérifie seulement si la fenêtre active occupe tout l'écran, sans lire son nom ni son contenu.
@@ -120,8 +121,9 @@ Clic droit sur l'icône de Nyx près de l'horloge, puis **Personnaliser…** : c
 
 ## Problèmes ?
 
-- Lance **`Nyx-debug.cmd`**pour voir les erreurs, et regarde le fichier **`nyx.log`**.
-- Nyx ne s'affiche pas par-dessus un jeu ? Mets le jeu en mode **plein écran fenêtré**ou **sans bordure**.
+- Lance **`Nyx-debug.cmd`** pour voir les erreurs, et regarde le fichier **`nyx.log`** dans `%APPDATA%\Nyx`.
+- Nyx a disparu de l'écran après l'avoir déplacé ? Clic droit sur son icône près de l'horloge, puis **Remettre Nyx en haut au centre**.
+- Nyx ne s'affiche pas par-dessus un jeu ? Mets le jeu en mode **plein écran fenêtré** ou **sans bordure**.
 - Ouvre une *issue* sur GitHub en joignant le contenu de `nyx.log`.
 
 ---

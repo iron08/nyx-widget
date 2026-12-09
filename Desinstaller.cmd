@@ -9,6 +9,7 @@ del /Q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Nyx.lnk" 2>nul
 del /Q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Nyx.lnk" 2>nul
 cd /d "%TEMP%"
 rmdir /S /Q "%LOCALAPPDATA%\Nyx"
+rmdir /S /Q "%APPDATA%\Nyx" 2>nul
 echo.
 echo   Nyx a ete desinstalle. A bientot !
 pause
