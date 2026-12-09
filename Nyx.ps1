@@ -171,7 +171,8 @@ public class NyxGlass {
     if (k != key) { key = k; return; }          // en pleine animation : on attend
     PresentationSource src = PresentationSource.FromVisual(win);
     double d = src != null ? src.CompositionTarget.TransformToDevice.M11 : 1;
-    double inset = 0.07, px = win.Left + (winW - w) / 2, py = win.Top + pt;
+    Point o = pill.TranslatePoint(new Point(0, 0), win);
+    double inset = 0.07, px = win.Left + o.X, py = win.Top + o.Y;
     int cx = (int)((px + w * inset) * d), cy = (int)((py + h * inset) * d);
     // Mode stream : Nyx reste visible aux captures, on prend donc la bande juste sous lui
     if (below) cy = (int)((py + h + 3) * d);
@@ -313,7 +314,7 @@ $T = [ordered]@{
     Text = '#FFFFFF'; SubText = '#B9B9C3'; Border = '#00FFFFFF'; BorderWidth = '0'; InputBackground = '#1E1E24'
     Font = 'Segoe UI'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; EyeRoundness = '1'
     WidthIdle = '84'; WidthWide = '150'; Height = '30'; OpenWidth = '380'; OpenHeight = '112'
-    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'
+    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'; MusicLaunch = '0'; MusicApp = 'spotify'
 }
 $themeFile = Join-Path $dataDir 'theme.txt'
 if (Test-Path $themeFile) {
@@ -701,6 +702,7 @@ $musicWorker = {
                 if ($sess) {
                     switch ($c) {
                         'toggle' { $null = Await ($sess.TryTogglePlayPauseAsync()) ([bool]) }
+                        'play' { $null = Await ($sess.TryPlayAsync()) ([bool]) }
                         'next' { $null = Await ($sess.TrySkipNextAsync()) ([bool]) }
                         'prev' { $null = Await ($sess.TrySkipPreviousAsync()) ([bool]) }
                     }
@@ -907,6 +909,13 @@ function Handle-Say([string]$raw) {
     if ($raw -match '^(?:liste de )?courses?\s*:\s*(.+)$') { $n = Add-Courses $Matches[1]; Reply 'Ajouté aux courses' "$n article(s) · $($courses.Count) dans la liste" 4 'happy'; if ($script:coursesWin) { Render-Courses }; return }
     if ($raw -match '^(?:ma |la )?(?:liste de )?courses?\s*\??$') { Show-Courses; return }
     if ($raw -match '^(vide|efface) (la liste de |les |mes )?courses') { $courses.Clear(); Save-Courses; Reply 'Liste de courses vidée' '' 3 'normal'; return }
+    if ($raw -match '^(?:ajoute (?:la |une )?)?playlist\s+(.+?)\s*[=:]\s*(\S+)\s*$') {
+        $nm = $Matches[1].Trim().ToLower(); $lk = $Matches[2]
+        if (-not (Convert-MusicLink $lk)) { Reply 'Lien non reconnu' 'Colle un lien Spotify, Deezer ou YouTube Music' 6 'confused'; return }
+        $pl = Get-Playlists; $pl[$nm] = $lk; Save-Playlists $pl; Reply 'Playlist enregistrée' "« mets ma playlist $nm » pour l'ouvrir" 6 'happy'; return }
+    if ($raw -match '^(?:mes\s+)?playlists\s*\??$') { $pl = Get-Playlists; if ($pl.Count) { Reply "$($pl.Count) playlist(s)" (@($pl.Keys) -join ' · ') 8 'happy' } else { Reply 'Aucune playlist' 'Ajoute-en une : « playlist chill = lien »' 7 'normal' }; return }
+    if ($raw -match '^(?:mets|lance|joue|ouvre)\s+(?:ma|la|une)?\s*playlist\s+(.+)$') { Open-Playlist $Matches[1]; return }
+    if ($raw -match '^(?:lance|ouvre|d[ée]marre)\s+(spotify|deezer|youtube music|apple music|la musique|ma musique)\s*$' -or $raw -match '^(?:mets|lance)\s+(?:de la|la|un peu de)\s+musique') { if ($S.title -and $S.status -ne 'None') { if ($S.status -ne 'Playing') { Media-Cmd 'play' }; Reply 'Musique !' '' 3 'happy' } else { Launch-Music }; return }
     if (Try-Random $raw) { return }
     if (Try-Convert $raw) { return }
     if (Try-Calc $raw) { return }
@@ -1031,7 +1040,7 @@ function Handle-Intent([string]$raw) {
         'help' { Handle-Say 'aide' }
         'settings' { Handle-Say 'réglages' }
         'capture' { Handle-Say 'capture' }
-        'play' { if ($S.status -ne 'Playing') { Media-Cmd 'toggle' }; Reply 'Musique !' '' 3 'happy' }
+        'play' { if (-not $S.title -or $S.status -eq 'None') { Launch-Music } elseif ($S.status -ne 'Playing') { Media-Cmd 'play'; Reply 'Musique !' '' 3 'happy' } else { Reply 'Ça joue déjà !' '' 3 'happy' } }
         'pause' { if ($S.status -eq 'Playing') { Media-Cmd 'toggle' }; Reply 'Pause' '' 3 'normal' }
         'next' { Media-Cmd 'next'; Reply 'Suivante !' '' 3 'happy' }
         'prev' { Media-Cmd 'prev'; Reply 'On revient en arrière' '' 3 'normal' }
@@ -1430,7 +1439,7 @@ function Short($s, $n = 28) { $s = ($s -replace '\s+', ' ').Trim(); if ($s.Lengt
 $ConfColors = '#FF4D6D', '#FFD23F', '#3DDC97', '#4CC9F0', '#B388FF', '#FF9F1C'
 function Confetti($count = 36) {
     try {
-        $cx = $WinW / 2; $cy = $PT + $U.Pill.ActualHeight
+        $po = $U.Pill.TranslatePoint((New-Object System.Windows.Point(($U.Pill.ActualWidth / 2), $U.Pill.ActualHeight)), $win); $cx = $po.X; $cy = $po.Y
         for ($i = 0; $i -lt $count; $i++) {
             $r = New-Object System.Windows.Shapes.Rectangle; $r.Width = 4 + $rnd.Next(4); $r.Height = 3 + $rnd.Next(5); $r.RadiusX = 1; $r.RadiusY = 1
             $r.Fill = Br $ConfColors[$rnd.Next($ConfColors.Count)]
@@ -1622,7 +1631,8 @@ $mouseTimer.Add_Tick({
         $src = [System.Windows.PresentationSource]::FromVisual($win); if (-not $src) { return }
         $d = $src.CompositionTarget.TransformToDevice.M11
         $c = [System.Windows.Forms.Cursor]::Position
-        $px = ($win.Left + $WinW / 2) * $d; $py = ($win.Top + $PT + $U.Pill.ActualHeight / 2) * $d
+        $po = $U.Pill.TranslatePoint((New-Object System.Windows.Point(($U.Pill.ActualWidth / 2), ($U.Pill.ActualHeight / 2))), $win)
+        $px = ($win.Left + $po.X) * $d; $py = ($win.Top + $po.Y) * $d
         $dx = $c.X - $px; $dy = $c.Y - $py; $dist = [math]::Sqrt($dx * $dx + $dy * $dy)
         $near = $dist -lt 320 * $d -and $S.mood -notin 'sleep', 'closed', 'wow'
         if ($dist -lt 320 * $d) { $S.lastActive = Get-Date }
@@ -1726,14 +1736,14 @@ function Show-Clip {
         $w.FindName('Head').Add_MouseLeftButtonDown({ try { $script:clipWin.DragMove() } catch {} })
         $w.Add_KeyDown({ param($s2, $e2) if ($e2.Key -eq 'Escape') { $s2.Close() } })
         $w.Add_Deactivated({ param($s2, $e2) try { $s2.Close() } catch {} })
-        $w.Left = $win.Left + $WinW / 2 - 190; $w.Top = $win.Top + $PT + $CH + 6
+        $w.Left = $win.Left + $WinW / 2 - 190; $w.Top = Popup-Top 400
         Pop-In $w; $w.Show(); $w.Activate() | Out-Null
     } catch { Log "Fenêtre presse-papiers : $_" }
 }
 
 # ---- Livre des commandes ----
 $Book = @(
-    @{ N = 'Musique'; I = 0xE8D6; D = 'Nyx affiche ce que tu écoutes (Spotify, YouTube, Deezer…), danse sur le son et peut contrôler la lecture.'; X = @('pause', 'remets la musique', 'suivante', 'reviens en arrière', 'c''est quoi cette musique ?'); Tip = 'Survole la capsule pendant une musique pour voir la pochette et les boutons.' }
+    @{ N = 'Musique'; I = 0xE8D6; D = 'Nyx affiche ce que tu écoutes (Spotify, YouTube, Deezer…), danse sur le son et peut contrôler la lecture.'; X = @('mets de la musique', 'pause', 'suivante', 'reviens en arrière', 'mets ma playlist chill', 'playlist chill = lien', 'c''est quoi cette musique ?'); Tip = 'Pour que Nyx ouvre ton appli de musique, active-le dans Personnaliser… → Musique. Lien d''une playlist : dans Spotify, clic droit → Partager → Copier le lien.' }
     @{ N = 'Minuteurs et chrono'; I = 0xE916; D = 'Lance un ou plusieurs minuteurs, ou un chronomètre. Le temps restant s''affiche dans la capsule.'; X = @('minuteur 10 min pâtes', '5 min', 'réveille-moi dans une demi-heure', 'annule le minuteur', 'chrono', 'stop'); Tip = 'Quand un minuteur sonne, clique sur Nyx pour arrêter l''alerte.' }
     @{ N = 'Rappels'; I = 0xE7ED; D = 'Des rappels à une date et une heure. Ils sont gardés même après un redémarrage.'; X = @('rappel demain 18h sport', 'fais-moi penser à sortir les poubelles ce soir', 'rappel dans 20 min linge', 'rappel le 24/12 cadeau', 'rappels', 'supprime rappel 2'); Tip = 'Sans heure précisée, un rappel est mis à 9 h.' }
     @{ N = 'Comptes à rebours'; I = 0xE787; D = 'Compte les jours jusqu''à un événement. La capsule affiche J-x, avec des confettis le jour J.'; X = @('événement vacances le 20/12', 'mon anniversaire le 3 mars', 'événements', 'supprime événement 1'); Tip = 'Le bonjour du matin te rappelle ton prochain événement.' }
@@ -1947,7 +1957,7 @@ function Show-Courses {
         $w.FindName('Clear').Add_MouseLeftButtonDown({ param($s9, $e9) $e9.Handled = $true; $courses.Clear(); Save-Courses; Render-Courses })
         $w.FindName('Head').Add_MouseLeftButtonDown({ try { $script:coursesWin.DragMove() } catch {} })
         $w.Add_Closed({ $script:coursesWin = $null })
-        $w.Left = $win.Left + $WinW / 2 - 180; $w.Top = $win.Top + $PT + $CH + 6
+        $w.Left = $win.Left + $WinW / 2 - 180; $w.Top = Popup-Top 420
         Render-Courses; Pop-In $w; $w.Show(); $w.Activate() | Out-Null; $add.Focus() | Out-Null
     } catch { Log "Courses : $_" }
 }
@@ -2196,6 +2206,72 @@ function Check-GameMode {
     if ($fs -ne $S.gameMode) { $S.gameMode = $fs; Log $(if ($fs) { 'Mode jeu activé (plein écran détecté).' } else { 'Mode jeu désactivé.' }) }
 }
 
+# ------------------------- Ouvrir l'appli de musique (option, désactivée par défaut) -------------------------
+# Nyx n'ouvre QUE l'appli de musique choisie, via son lien Windows (spotify:, deezer:…), et seulement quand on le lui demande.
+$MusicApps = [ordered]@{
+    spotify = @{ Label = 'Spotify'; Uri = 'spotify:'; Proc = 'Spotify'; Reg = 'spotify' }
+    deezer  = @{ Label = 'Deezer'; Uri = 'deezer://www.deezer.com'; Proc = 'Deezer'; Reg = 'deezer' }
+    ytmusic = @{ Label = 'YouTube Music (navigateur)'; Uri = 'https://music.youtube.com'; Proc = ''; Reg = '' }
+    applemusic = @{ Label = 'Apple Music (navigateur)'; Uri = 'https://music.apple.com'; Proc = ''; Reg = '' }
+}
+function Get-MusicApps {
+    $list = @()
+    foreach ($k in $MusicApps.Keys) {
+        $a = $MusicApps[$k]
+        $ok = (-not $a.Reg) -or (Test-Path "Registry::HKEY_CLASSES_ROOT\$($a.Reg)") -or (Test-Path "Registry::HKEY_CURRENT_USER\Software\Classes\$($a.Reg)")
+        if ($ok) { $list += , @($k, $a.Label) }
+    }
+    return $list
+}
+$playlistsFile = Join-Path $dataDir 'playlists.txt'
+function Get-Playlists {
+    $h = [ordered]@{}
+    if (Test-Path $playlistsFile) { foreach ($l in Get-Content $playlistsFile -Encoding UTF8) { if ($l -match '^\s*([^#=][^=]*?)\s*=\s*(\S+)\s*$') { $h[$Matches[1].Trim().ToLower()] = $Matches[2] } } }
+    $h
+}
+function Save-Playlists($h) {
+    $lines = @('# Tes playlists pour Nyx :  nom = lien (Spotify, Deezer ou YouTube Music)')
+    foreach ($k in $h.Keys) { $lines += "$k = $($h[$k])" }
+    [System.IO.File]::WriteAllLines($playlistsFile, $lines, (New-Object System.Text.UTF8Encoding($true)))
+}
+function Convert-MusicLink([string]$url) {
+    # n'accepte que des liens de services de musique, et les transforme en lien d'appli quand c'est possible
+    $m = [regex]::Match($url, '^https?://open\.spotify\.com/(?:intl-[a-z]+/)?(playlist|album|artist|track)/([A-Za-z0-9]+)')
+    if ($m.Success) { return "spotify:$($m.Groups[1].Value):$($m.Groups[2].Value)" }
+    if ($url -match '^spotify:(playlist|album|artist|track):[A-Za-z0-9]+$') { return $url }
+    $m = [regex]::Match($url, '^https?://(?:www\.)?deezer\.com/(?:[a-z]{2}/)?(playlist|album|artist|track)/(\d+)')
+    if ($m.Success) { return "deezer://www.deezer.com/$($m.Groups[1].Value)/$($m.Groups[2].Value)" }
+    if ($url -match '^https?://music\.youtube\.com/') { return $url }
+    return $null
+}
+$S.pendingPlayUntil = [datetime]::MinValue
+function Launch-Music {
+    if ((N 'MusicLaunch') -le 0) { Reply 'Aucune musique ouverte' 'Active « Ouvrir mon appli » dans Personnaliser… → Musique' 7 'confused'; return }
+    $a = $MusicApps[$T.MusicApp]; if (-not $a) { $a = $MusicApps['spotify'] }
+    $running = $a.Proc -and (Get-Process -Name $a.Proc -ErrorAction SilentlyContinue)
+    if (-not $running -and -not $S.title) {
+        try { Start-Process $a.Uri } catch { Reply 'Oups' "Je n'arrive pas à ouvrir $($a.Label)" 5 'confused'; return }
+        Reply "J'ouvre $($a.Label)…" 'La musique arrive' 6 'happy'
+    } else { Reply 'Musique !' '' 3 'happy' }
+    $S.pendingPlayUntil = (Get-Date).AddSeconds(15)
+    $Shared.cmd = 'play'
+}
+function Open-Playlist([string]$name) {
+    if ((N 'MusicLaunch') -le 0) { Reply 'Option désactivée' 'Active « Ouvrir mon appli » dans Personnaliser… → Musique' 7 'confused'; return }
+    $pl = Get-Playlists; $key = $name.Trim().ToLower()
+    if (-not $pl.Contains($key)) {
+        $known = if ($pl.Count) { 'Tes playlists : ' + (@($pl.Keys) -join ', ') } else { 'Ajoute-la : « playlist ' + $key + ' = lien »' }
+        Reply "Je ne connais pas « $key »" $known 8 'confused'; return
+    }
+    $uri = Convert-MusicLink $pl[$key]; if (-not $uri) { Reply 'Lien invalide' 'Seuls les liens Spotify, Deezer ou YouTube Music sont acceptés' 6 'confused'; return }
+    try { Start-Process $uri; Reply "Playlist « $key »" 'Elle s''ouvre dans ton appli' 5 'happy' } catch { Reply 'Oups' 'Impossible d''ouvrir la playlist' 5 'confused' }
+}
+function Check-PendingPlay {
+    if ((Get-Date) -gt $S.pendingPlayUntil) { return }
+    if ($S.status -eq 'Playing') { $S.pendingPlayUntil = [datetime]::MinValue; return }
+    if ($S.status -in 'Paused', 'Stopped', 'Opened') { $Shared.cmd = 'play'; $S.pendingPlayUntil = (Get-Date).AddSeconds(2.5) }
+}
+
 # ------------------------- Humeurs -------------------------
 # tl/tr = paupière haute gauche/droite (0 ouverte → 1 fermée), al/ar = inclinaison,
 # b = paupière basse (sourire), s = taille des yeux, ps = taille pupille, px/py = regard fixe
@@ -2292,6 +2368,7 @@ function Tick {
     $now = Get-Date
     Poll-Music
     Check-Brain
+    Check-PendingPlay
 
     foreach ($tm in @($timers)) {
         if ($tm.End -le $now) { $timers.Remove($tm); Push-Alert 'Minuteur terminé !' $(if ($tm.Label) { $tm.Label } else { 'Le temps est écoulé.' }) }
@@ -2376,6 +2453,7 @@ function Tick {
 
     $open = $S.hover -or $S.typing -or $sticky -or ($now -lt $S.peekUntil)
     Check-GameMode
+    $S.oriTick = 1 + [int]$S.oriTick; if ($S.oriTick % 7 -eq 3) { try { Update-Orientation } catch {} }
     $quiet = $focus -or $S.gameMode
     $wide = ($musicOn -or [bool]$smallTxt) -and -not ($quiet -and -not $smallTxt)
     $U.Stack.Opacity = $(if ($S.gameMode -and -not $open) { 0.35 } elseif ($focus -and -not $open) { 0.6 } else { 1 })
@@ -2418,9 +2496,37 @@ $U.Pill.Add_PreviewMouseMove({ param($s2, $e2)
     if ([math]::Abs($c.X - $S.downPt.X) + [math]::Abs($c.Y - $S.downPt.Y) -lt 8) { return }
     $S.downPt = $null; $S.dragged = $true
     try { $win.DragMove() } catch {}
-    $memory.posX = [math]::Round($win.Left); $memory.posY = [math]::Round($win.Top); Save-Memory
+    $memory.posX = [math]::Round($win.Left); $memory.posY = [math]::Round((Pill-Anchor) - $PT); Save-Memory
+    Update-Orientation
 })
+$S.up = $false
+function Pill-Anchor { if ($S.up) { $win.Top + $WinH - 8 - $CH } else { $win.Top + $PT } }   # haut de la capsule fermée (écran)
+function Update-Orientation {
+    if (-not $float) { return }
+    $src = [System.Windows.PresentationSource]::FromVisual($win); $d = if ($src) { $src.CompositionTarget.TransformToDevice.M11 } else { 1 }
+    $ay = Pill-Anchor
+    $scr = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point([int](($win.Left + $WinW / 2) * $d), [int]($ay * $d))))
+    $bottom = $scr.WorkingArea.Bottom / $d
+    $need = $OH + 24 + $(if ($notes.Count) { 220 } else { 0 })
+    $up = ($ay + $need) -gt $bottom
+    if ($up -eq $S.up) { return }
+    $S.up = $up
+    $U.Stack.Children.Remove($U.NotesPanel)
+    if ($up) {
+        # pas assez de place en dessous : Nyx s'ouvre vers le haut, les notes passent au-dessus
+        $U.Stack.VerticalAlignment = 'Bottom'; $U.Stack.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+        $U.Stack.Children.Insert(0, $U.NotesPanel); $U.NotesPanel.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+        $win.Top = $ay + $CH + 8 - $WinH
+    } else {
+        $U.Stack.VerticalAlignment = 'Top'; $U.Stack.Margin = New-Object System.Windows.Thickness(0)
+        $null = $U.Stack.Children.Add($U.NotesPanel); $U.NotesPanel.Margin = New-Object System.Windows.Thickness(0, 8, 0, 0)
+        $win.Top = $ay - $PT
+    }
+}
+function Popup-Top([double]$h = 380) { $ay = Pill-Anchor; if ($S.up) { [math]::Max(0, $ay - $h - 8) } else { $ay + $CH + 6 } }
 function Reset-Position {
+    $S.up = $false; $U.Stack.VerticalAlignment = 'Top'; $U.Stack.Margin = New-Object System.Windows.Thickness(0)
+    if ($U.Stack.Children.IndexOf($U.NotesPanel) -eq 0) { $U.Stack.Children.Remove($U.NotesPanel); $null = $U.Stack.Children.Add($U.NotesPanel); $U.NotesPanel.Margin = New-Object System.Windows.Thickness(0, 8, 0, 0) }
     $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $WinW) / 2; $win.Top = 0
     $memory.Remove('posX'); $memory.Remove('posY'); Save-Memory
 }
@@ -2514,7 +2620,7 @@ $tray.Add_MouseDoubleClick({ Show-Settings })
 
 # ------------------------- Fenêtre de personnalisation -------------------------
 $ThemeOrder = 'Name', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
-    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos'
+    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos', 'MusicLaunch', 'MusicApp'
 $Presets = [ordered]@{
     'Liquid Glass' = @{ Glass = '2'; Float = '1'; Background = '#000000'; BackgroundOpacity = '0.3'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#C8C8D0'; EyeRoundness = '1'; InputBackground = '#30303A' }
     'Noir pur'  = @{ Glass = '0'; Float = '0'; Background = '#000000'; BackgroundOpacity = '1'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#B9B9C3'; EyeRoundness = '1'; InputBackground = '#1E1E24' }
@@ -2742,6 +2848,9 @@ function Build-Form {
     Add-Slider 'WidthIdle' 'Largeur au repos' 60 160 2
     Add-Slider 'WidthWide' 'Largeur musique' 110 240 2
     Add-Slider 'OpenWidth' 'Largeur ouverte' 320 480 10
+    Add-Section 'Musique'
+    Add-Choice 'MusicLaunch' 'Ouvrir mon appli' @(@('0', 'Non, jamais'), @('1', 'Oui, quand je le demande'))
+    $apps = Get-MusicApps; if ($apps.Count) { Add-Choice 'MusicApp' 'Mon appli' $apps }
     Add-Section 'Cerveau (discussion, 100 % local)'
     Add-Choice 'ChatEnabled' 'Discussion' @(@('1', 'Activée (Ollama)'), @('0', 'Désactivée'))
     Add-Row 'Modèle' (New-SetTextBox 'ChatModel')
@@ -2820,6 +2929,7 @@ $win.Add_Loaded({
             $vl = [System.Windows.SystemParameters]::VirtualScreenLeft; $vt = [System.Windows.SystemParameters]::VirtualScreenTop
             $vw = [System.Windows.SystemParameters]::VirtualScreenWidth; $vh = [System.Windows.SystemParameters]::VirtualScreenHeight
             if ($memory.posX -ge $vl - $WinW / 2 -and $memory.posX -le $vl + $vw - $WinW / 2 -and $memory.posY -ge $vt - 20 -and $memory.posY -le $vt + $vh - 60) { $win.Left = $memory.posX; $win.Top = $memory.posY }
+            Update-Orientation
         }
         $S.introUntil = (Get-Date).AddSeconds(1.3)
         # apparition : la capsule tombe du haut avec un rebond
