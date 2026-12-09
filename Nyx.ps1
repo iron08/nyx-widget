@@ -1955,7 +1955,7 @@ function Show-Courses {
 # ------------------------- Mini-jeux -------------------------
 $gamesXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" Width="440" Height="520" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Title="Jeux de Nyx">
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False" Width="440" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" Title="Jeux de Nyx">
   <Border x:Name="Card" CornerRadius="20" Margin="16" Padding="18,14,18,16" BorderThickness="1">
     <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="6" Opacity="0.5" Direction="270"/></Border.Effect>
     <DockPanel>
@@ -2024,7 +2024,11 @@ function TTT-NyxMove {
 function Build-TTT {
     $sp = $script:gBody
     $opts = New-Object System.Windows.Controls.WrapPanel; $opts.HorizontalAlignment = 'Center'
-    foreach ($o in @(@('nyx', 'Contre Nyx'), @('2j', 'À 2 joueurs'))) { $null = $opts.Children.Add((New-BigButton $o[1] $o[0] { param($s2, $e2) $GS.tttMode = $s2.Tag; $GS.score = @{ x = 0; o = 0; n = 0 }; Game-Tab 'morpion' })) }
+    foreach ($o in @(@('nyx', "Contre $($T.Name)"), @('2j', 'À 2 joueurs'))) {
+        $mb = New-BigButton $o[1] $o[0] { param($s2, $e2) $GS.tttMode = $s2.Tag; $GS.score = @{ x = 0; o = 0; n = 0 }; Game-Tab 'morpion' }
+        if ($GS.tttMode -eq $o[0]) { $mb.BorderBrush = $accent; $mb.Background = Br $T.Accent 0.2; $mb.Child.Foreground = $accent; $mb.Add_MouseLeave({ param($s2, $e2) $s2.BorderBrush = $accent; $s2.Background = Br $T.Accent 0.2 }) }
+        $null = $opts.Children.Add($mb)
+    }
     $null = $sp.Children.Add($opts)
     if ($GS.tttMode -eq 'nyx') {
         $lv = New-Object System.Windows.Controls.WrapPanel; $lv.HorizontalAlignment = 'Center'; $lv.Margin = New-Object System.Windows.Thickness(0, 0, 0, 4)
