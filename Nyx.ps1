@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.3'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.4'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -1043,7 +1043,9 @@ function Reply($l1, $l2, $sec = 5, $mood = 'normal') {
 }
 function Push-Alert($l1, $l2) { $alerts.Enqueue(@($l1, $l2)); if ($alerts.Count -eq 1) { Play-Sound } }
 # Question dans la capsule : Nyx s'ouvre et propose des boutons ; $choices = @(@('Oui', { ... }), @('Plus tard', { ... }))
-function Ask-Alert($l1, $l2, $choices) { $alerts.Enqueue(@($l1, $l2, $choices)); if ($alerts.Count -eq 1) { Play-Sound } }
+function Ask-Alert($l1, $l2, $choices) {
+    if ($choices.Count -ge 1 -and $choices[0] -is [string]) { $choices = @(, $choices) }   # un seul bouton
+    $alerts.Enqueue(@($l1, $l2, $choices)); if ($alerts.Count -eq 1) { Play-Sound } }
 $U.AskBtns = New-Object System.Windows.Controls.StackPanel; $U.AskBtns.Orientation = 'Horizontal'; $U.AskBtns.HorizontalAlignment = 'Left'; $U.AskBtns.VerticalAlignment = 'Bottom'
 $U.AskBtns.Margin = New-Object System.Windows.Thickness(94, 0, 0, 12); $U.AskBtns.Visibility = 'Collapsed'
 $null = $U.Big.Children.Add($U.AskBtns)
@@ -3831,6 +3833,11 @@ function Tick {
     $hasAsk = $askItem -and $askItem.Count -ge 3 -and $askItem[2]
     if ($hasAsk) { Show-AskButtons $askItem } elseif ($script:askFor) { $script:askFor = $null }
     Vis $U.AskBtns ([bool]$hasAsk -and -not $S.typing)
+    if ([bool]$hasAsk -ne [bool]$S.askLayout) {
+        $S.askLayout = [bool]$hasAsk
+        $U.L1.Margin = New-Object System.Windows.Thickness(0, 0, $(if ($hasAsk) { 8 } else { 70 }), 0)
+        $U.L2.MaxHeight = $(if ($hasAsk) { 34 } else { 64 })
+    }
     SetText $U.BPlay $(if ($playing) { [string][char]0xE769 } else { [string][char]0xE768 })
 
     $eq = $playing -and -not $smallTxt -and $T.EqStyle -ne 'none'
@@ -4165,6 +4172,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.4' = 'Les questions de Nyx s''affichent en entier, avec les bons boutons'
     '1.4.3' = 'Nyx ouvert ne sort plus de l''écran quand il est placé près d''un bord'
     '1.4.2.1' = 'Mise à jour de test : si tu lis ça, les mises à jour marchent !'
     '1.4.2' = 'Nyx s''ouvre pour te proposer les mises à jour : clique sur Oui ou Plus tard'
@@ -4179,7 +4187,7 @@ if (($memory.lastVersion -and $memory.lastVersion -ne $NyxVersion) -or $justUpda
     # on vient d'être mis à jour : on le dit, 5 s après le démarrage
     $newsT = New-Object System.Windows.Threading.DispatcherTimer; $newsT.Interval = [TimeSpan]::FromSeconds(7)
     # message qui reste affiché jusqu'au clic (un simple message pouvait être caché par le bonjour du démarrage)
-    $newsT.Add_Tick({ param($s2, $e2) $s2.Stop(); Ask-Alert "Mis à jour en $NyxVersion" $(if ($NyxNews[$NyxVersion]) { $NyxNews[$NyxVersion] } else { 'Petites améliorations' }) @(@('Super !', { })); Confetti 30 })
+    $newsT.Add_Tick({ param($s2, $e2) $s2.Stop(); Ask-Alert "Mis à jour en $NyxVersion" $(if ($NyxNews[$NyxVersion]) { $NyxNews[$NyxVersion] } else { 'Petites améliorations' }) @(, @('Super !', { })); Confetti 30 })
     $newsT.Start()
 }
 if ($memory.lastVersion -ne $NyxVersion) { $memory.lastVersion = $NyxVersion; try { Save-Memory } catch { } }
