@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.2'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.2.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -4152,6 +4152,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.2.1' = 'Mise à jour de test : si tu lis ça, les mises à jour marchent !'
     '1.4.2' = 'Nyx s''ouvre pour te proposer les mises à jour : clique sur Oui ou Plus tard'
     '1.4.1' = 'Nyx te prévient quand il vient d''être mis à jour'
     '1.4.0' = 'Mises à jour automatiques, styles et chats, barre focus/jeu, 9 nouveaux jeux'
