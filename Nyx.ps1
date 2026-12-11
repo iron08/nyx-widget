@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.2.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.3'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -3713,7 +3713,19 @@ $lookTimer.Add_Tick({
 })
 
 # ------------------------- Mise en page -------------------------
+# Capsule ouverte près d'un bord : on la décale le temps qu'elle soit ouverte, puis elle revient à sa place
+function Keep-OnScreen {
+    if (-not $float) { return }
+    $src = [System.Windows.PresentationSource]::FromVisual($win); $d = if ($src) { $src.CompositionTarget.TransformToDevice.M11 } else { 1 }
+    $scr = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point([int](($win.Left + $WinW / 2) * $d), [int]((Pill-Anchor) * $d))))
+    $scrL = $scr.WorkingArea.Left / $d; $scrR = $scr.WorkingArea.Right / $d
+    $pillL = $win.Left + ($WinW - $OW) / 2; $pillR = $pillL + $OW
+    $shift = 0
+    if ($pillL -lt $scrL + 6) { $shift = $scrL + 6 - $pillL } elseif ($pillR -gt $scrR - 6) { $shift = ($scrR - 6) - $pillR }
+    if ([math]::Abs($shift) -gt 0.5) { if ($null -eq $S.homeLeft) { $S.homeLeft = $win.Left }; $win.Left = $win.Left + $shift }
+}
 function Apply-Layout($open, $wide, $music, $clockOn = $false, $focusBar = $false) {
+    if ($open -and -not $focusBar) { Keep-OnScreen } elseif ($null -ne $S.homeLeft) { $win.Left = $S.homeLeft; $S.homeLeft = $null }
     # focus / jeu : Nyx se cache et une barre noire se colle au bord haut de l'écran
     Show-Bar ([bool]$focusBar)
     Anim $U.EyesHost $P.Op $(if ($clockOn -and $T.IdleShow -eq 'clock') { 0 } else { 1 }) 220
@@ -3879,6 +3891,7 @@ $U.Pill.Add_PreviewMouseMove({ param($s2, $e2)
     if ([math]::Abs($c.X - $S.downPt.X) + [math]::Abs($c.Y - $S.downPt.Y) -lt 8) { return }
     $S.downPt = $null; $S.dragged = $true
     try { $win.DragMove() } catch {}
+    $S.homeLeft = $null   # nouvelle place choisie à la main
     $memory.posX = [math]::Round($win.Left); $memory.posY = [math]::Round((Pill-Anchor) - $PT); Save-Memory
     Update-Orientation
 })
@@ -4152,6 +4165,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.3' = 'Nyx ouvert ne sort plus de l''écran quand il est placé près d''un bord'
     '1.4.2.1' = 'Mise à jour de test : si tu lis ça, les mises à jour marchent !'
     '1.4.2' = 'Nyx s''ouvre pour te proposer les mises à jour : clique sur Oui ou Plus tard'
     '1.4.1' = 'Nyx te prévient quand il vient d''être mis à jour'
@@ -4163,8 +4177,9 @@ $justUpdated = $false
 try { $bakF = Join-Path $dir 'Nyx.ps1.bak'; $justUpdated = (-not $memory.lastVersion) -and (Test-Path $bakF) -and ((Get-Date) - (Get-Item $bakF).LastWriteTime).TotalMinutes -lt 10 } catch { }
 if (($memory.lastVersion -and $memory.lastVersion -ne $NyxVersion) -or $justUpdated) {
     # on vient d'être mis à jour : on le dit, 5 s après le démarrage
-    $newsT = New-Object System.Windows.Threading.DispatcherTimer; $newsT.Interval = [TimeSpan]::FromSeconds(5)
-    $newsT.Add_Tick({ param($s2, $e2) $s2.Stop(); Reply "Mis à jour en $NyxVersion" $(if ($NyxNews[$NyxVersion]) { $NyxNews[$NyxVersion] } else { 'Dis « nouveautés » pour en savoir plus' }) 8 'wow'; Confetti 30 })
+    $newsT = New-Object System.Windows.Threading.DispatcherTimer; $newsT.Interval = [TimeSpan]::FromSeconds(7)
+    # message qui reste affiché jusqu'au clic (un simple message pouvait être caché par le bonjour du démarrage)
+    $newsT.Add_Tick({ param($s2, $e2) $s2.Stop(); Ask-Alert "Mis à jour en $NyxVersion" $(if ($NyxNews[$NyxVersion]) { $NyxNews[$NyxVersion] } else { 'Petites améliorations' }) @(@('Super !', { })); Confetti 30 })
     $newsT.Start()
 }
 if ($memory.lastVersion -ne $NyxVersion) { $memory.lastVersion = $NyxVersion; try { Save-Memory } catch { } }
