@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.4'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.5'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -4082,17 +4082,28 @@ function Restart-Nyx {
 # Il ne remplace que ses propres fichiers programme, jamais tes données (%APPDATA%\Nyx) ni tes phrases (intents.txt).
 $UpdateBase = 'https://raw.githubusercontent.com/iron08/nyx-widget/main/'
 $UpdateFiles = @('Nyx.ps1', 'Nyx.vbs', 'Nyx-debug.cmd')
-$script:upd = @{ state = 'idle'; task = $null; pending = $null; files = $null; remoteVer = $null; manual = $false; thenApply = $false }
+$script:upd = @{ state = 'idle'; task = $null; pending = $null; files = $null; remoteVer = $null; manual = $false; thenApply = $false; base = $UpdateBase }
+# GitHub garde ses fichiers en cache ~5 min : on demande d'abord le numéro du dernier commit (réponse minuscule),
+# puis on lit les fichiers de CE commit précis, qui sont toujours à jour.
+$UpdateApi = 'https://api.github.com/repos/iron08/nyx-widget/commits/main'
 $script:updTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:updTimer.Interval = [TimeSpan]::FromMilliseconds(400)
 function Get-NyxVersionIn([string]$code) { if ($code -match '\$NyxVersion\s*=\s*''([0-9.]+)''') { try { return [version]$Matches[1] } catch { } }; $null }
-function Upd-Url([string]$f) { $UpdateBase + $f + '?nocache=' + [DateTime]::UtcNow.Ticks }
+function Upd-Url([string]$f) { $script:upd.base + $f }
+function Upd-Fetch-Version {
+    $u2 = $script:upd
+    $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, (Upd-Url 'Nyx.ps1'))
+    $req.Headers.Range = New-Object System.Net.Http.Headers.RangeHeaderValue(0, 4095)   # 4 Ko suffisent pour lire la version
+    $u2.task = $script:http.SendAsync($req); $u2.state = 'check'
+}
 function Check-Update([bool]$manual = $false, [bool]$thenApply = $false) {
     $u2 = $script:upd
     if ($u2.state -eq 'available') { if ($thenApply) { Start-Update } elseif ($manual) { Ask-Alert 'Nouvelle mise à jour disponible' "Version $($u2.remoteVer) (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Start-Update }), @('Plus tard', { })) }; return }
     if ($u2.state -ne 'idle') { if ($manual) { Reply 'Mise à jour' 'Je m''en occupe déjà…' 3 'think' }; return }
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-    $u2.manual = $manual; $u2.thenApply = $thenApply; $u2.state = 'check'
-    $u2.task = $script:http.GetStringAsync((Upd-Url 'Nyx.ps1'))
+    $u2.manual = $manual; $u2.thenApply = $thenApply; $u2.state = 'sha'; $u2.base = $UpdateBase
+    $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, $UpdateApi)
+    $req.Headers.UserAgent.ParseAdd('Nyx-widget'); $req.Headers.Accept.ParseAdd('application/vnd.github.sha')
+    $u2.task = $script:http.SendAsync($req)
     if ($manual) { Reply 'Mise à jour' 'Je regarde sur GitHub…' 4 'think' }
     $script:updTimer.Start()
 }
@@ -4141,6 +4152,17 @@ function Apply-Update {
 $script:updTimer.Add_Tick({
     try {
         $u2 = $script:upd
+        if ($u2.state -eq 'sha') {
+            $tk = $u2.task; if (-not $tk.IsCompleted) { return }
+            # dernier commit trouvé : on lira ses fichiers ; sinon (limite GitHub atteinte…) on lit la branche main
+            try {
+                if (-not $tk.IsFaulted -and $tk.Result.IsSuccessStatusCode) {
+                    $sha = $tk.Result.Content.ReadAsStringAsync().Result.Trim()
+                    if ($sha -match '^[0-9a-f]{40}$') { $u2.base = "https://raw.githubusercontent.com/iron08/nyx-widget/$sha/" }
+                }
+            } catch { }
+            Upd-Fetch-Version; return
+        }
         if ($u2.state -eq 'check') {
             $tk = $u2.task; if (-not $tk.IsCompleted) { return }
             $script:updTimer.Stop()
@@ -4148,13 +4170,18 @@ $script:updTimer.Add_Tick({
                 $u2.state = 'idle'; Log "Mise à jour : GitHub injoignable ($($tk.Exception.InnerException.Message))"
                 if ($u2.manual) { Reply 'Mise à jour' 'GitHub est injoignable pour le moment' 5 'confused' }; return
             }
-            $code = $tk.Result; $rv = Get-NyxVersionIn $code
+            $resp = $tk.Result
+            if (-not $resp.IsSuccessStatusCode) {
+                $u2.state = 'idle'; Log "Mise à jour : réponse GitHub $([int]$resp.StatusCode)"
+                if ($u2.manual) { Reply 'Mise à jour' 'GitHub ne répond pas correctement pour le moment' 5 'confused' }; return
+            }
+            $code = $resp.Content.ReadAsStringAsync().Result; $rv = Get-NyxVersionIn $code
             $memory.lastUpdateCheck = (Get-Date).ToString('yyyy-MM-dd'); Save-Memory
             if (-not $rv -or $rv -le [version]$NyxVersion) {
                 if ($memory.pendingUpdate) { $memory.Remove('pendingUpdate'); Save-Memory }
                 $u2.state = 'idle'; if ($u2.manual) { Reply 'Nyx est à jour' "Version $NyxVersion" 4 'happy' }; return
             }
-            $u2.remoteVer = $rv; $u2.files = @{ 'Nyx.ps1' = $code }; $u2.state = 'available'
+            $u2.remoteVer = $rv; $u2.files = @{}; $u2.state = 'available'   # les fichiers complets seront téléchargés si on accepte
             $memory.pendingUpdate = [string]$rv; Save-Memory
             if ($u2.thenApply) { Start-Update; return }
             Ask-Alert 'Nouvelle mise à jour disponible' "Version $rv (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Start-Update }), @('Plus tard', { Reply 'D''accord' 'Je te la reproposerai au prochain démarrage' 4 'happy' })) 
@@ -4172,6 +4199,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.5' = 'Nyx vérifie les mises à jour à chaque démarrage (et toutes les 6 heures)'
     '1.4.4' = 'Les questions de Nyx s''affichent en entier, avec les bons boutons'
     '1.4.3' = 'Nyx ouvert ne sort plus de l''écran quand il est placé près d''un bord'
     '1.4.2.1' = 'Mise à jour de test : si tu lis ça, les mises à jour marchent !'
@@ -4200,10 +4228,12 @@ if ($pendingVer) {
             Ask-Alert 'Une mise à jour t''attend' "Version $($memory.pendingUpdate) (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Check-Update $true $true }), @('Plus tard', { Reply 'D''accord' 'Je te la reproposerai au prochain démarrage' 4 'happy' })) })
     $pendT.Start()
 }
-# vérification discrète une fois par jour, 30 s après le démarrage
-if ($T.UpdateCheck -ne '0' -and -not $pendingVer) {
-    $updStart = New-Object System.Windows.Threading.DispatcherTimer; $updStart.Interval = [TimeSpan]::FromSeconds(30)
-    $updStart.Add_Tick({ param($s2, $e2) $s2.Stop(); if ($memory.lastUpdateCheck -ne (Get-Date).ToString('yyyy-MM-dd')) { Check-Update $false } })
+# vérification discrète à chaque démarrage (15 s après), puis toutes les 6 heures si Nyx reste allumé
+if ($T.UpdateCheck -ne '0') {
+    $updStart = New-Object System.Windows.Threading.DispatcherTimer; $updStart.Interval = [TimeSpan]::FromSeconds(15)
+    $updStart.Add_Tick({ param($s2, $e2)
+            $s2.Interval = [TimeSpan]::FromHours(6)
+            if ($script:upd.state -eq 'idle' -and -not $memory.pendingUpdate) { Check-Update $false } })
     $updStart.Start()
 }
 
@@ -4640,7 +4670,7 @@ function Build-Form {
     Add-Choice 'BarEyes' 'Yeux dans la barre' @(@('peek', 'De temps en temps'), @('always', 'Toujours'), @('none', 'Jamais'))
     Add-Choice 'BarClock' 'Heure dans la barre' @(@('0', 'Non'), @('1', 'Oui'))
     if ($script:E.Avatar -eq 'cat') { Add-Choice 'BarCat' 'Chat dans la barre' @(@('auto', 'Selon le style du chat'), @('almond', 'Yeux en amande'), @('nose', 'Amande + nez'), @('face', 'Visage complet'), @('kawaii', 'Chaton kawaii'), @('tigre', 'Tigré'), @('siamois', 'Siamois')) }
-    Add-Choice 'UpdateCheck' 'Mises à jour' @(@('1', 'Vérifier une fois par jour'), @('0', 'Seulement quand je demande'))
+    Add-Choice 'UpdateCheck' 'Mises à jour' @(@('1', 'Vérifier à chaque démarrage'), @('0', 'Seulement quand je demande'))
     Add-Choice 'GameMode' 'Mode jeu' @(@('1', 'Trait noir quand un jeu est en plein écran'), @('0', 'Jamais'))
     Add-Row 'Raccourci' (New-SetTextBox 'Hotkey')
     $ck = New-Object System.Windows.Controls.CheckBox; $ck.Content = 'Lancer au démarrage de Windows'; $ck.Foreground = Br '#EDEDF2'
