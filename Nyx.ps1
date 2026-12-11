@@ -6,6 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
+$NyxVersion = '1.4.0'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -369,7 +370,7 @@ $T = [ordered]@{
     Font = 'Segoe UI'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; EyeRoundness = '1'
     WidthIdle = '84'; WidthWide = '150'; Height = '30'; OpenWidth = '380'; OpenHeight = '112'
     PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'; MusicLaunch = '0'; MusicApp = 'spotify'; ClickThrough = '1'
-    Look = 'classic'; PillShape = 'pill'; Outline = 'none'; EqStyle = 'bars'; ArtStyle = 'square'; RestFace = 'neutral'; Blink = 'normal'; Scale = '1'; AlertSound = 'exclamation'; IdleShow = 'eyes'; EnterAnim = 'bounce'; CatStyle = 'noir'; CatEars = '1'; Mouth = 'none'; CatColor = '#18181C'; CatMark = '#C9731F'; BarEyes = 'peek'; BarClock = '0'; BarCat = 'auto'
+    Look = 'classic'; PillShape = 'pill'; Outline = 'none'; EqStyle = 'bars'; ArtStyle = 'square'; RestFace = 'neutral'; Blink = 'normal'; Scale = '1'; AlertSound = 'exclamation'; IdleShow = 'eyes'; EnterAnim = 'bounce'; CatStyle = 'noir'; CatEars = '1'; Mouth = 'none'; CatColor = '#18181C'; CatMark = '#C9731F'; BarEyes = 'peek'; BarClock = '0'; BarCat = 'auto'; UpdateCheck = '1'
 }
 $themeFile = Join-Path $dataDir 'theme.txt'
 if (Test-Path $themeFile) {
@@ -1167,6 +1168,9 @@ function Handle-Say([string]$raw) {
     if ($raw -match '^(presse-?papiers?|mes copies|copies?|historique des copies|clipboard)\s*\??$') { Show-Clip; return }
     if ($raw -match '^(?:re)?copie\s*(\d+)$') { $k = [int]$Matches[1]; if ($k -ge 1 -and $k -le $clipItems.Count) { $txt = $clipItems[$k - 1]; try { [System.Windows.Clipboard]::SetText($txt); Reply 'Copié !' (Short $txt 60) 4 'happy' } catch { Reply 'Oups' 'Le presse-papiers est occupé, réessaie' 4 'confused' } } else { Reply 'Hmm…' "Pas de copie n°$k" 4 'confused' }; return }
     if ($raw -match '^(jeux|jouer|on joue|joue avec moi|mini-?jeux|liste des jeux)\s*\??$') { Show-Games 'accueil'; return }
+    if ($raw -match '^(mets?[- ](toi )?[àa] jour|fais (la )?mise [àa] jour|installe (la )?mise [àa] jour|update)') { Start-Update; return }
+    if ($raw -match '(mises? [àa] jour|maj\b|es[- ]tu [àa] jour|tu es [àa] jour)') { Check-Update $true; return }
+    if ($raw -match '^(quelle )?version') { Reply "Nyx $NyxVersion" 'Dis « mise à jour » pour vérifier s''il y a mieux' 5 'happy'; return }
     if ($raw -match '^(morpion|tic-?tac-?toe)') { if ($raw -match '2|deux') { $GS.tttMode = '2j' } else { $GS.tttMode = 'nyx' }; Show-Games 'morpion'; return }
     if ($raw -match '^(chifoumi|pierre[- ]feuille[- ]ciseaux?|shifumi)') { Show-Games 'chifoumi'; return }
     if ($raw -match '^(devine (le|un) nombre|nombre myst[eè]re|juste prix)') { Show-Games 'devine'; return }
@@ -3942,6 +3946,8 @@ $miPos = $menu.Items.Add('Remettre Nyx en haut au centre')
 $miPos.Add_Click({ Reset-Position })
 $miSnap = $menu.Items.Add('Mode capture d''écran (10 s)')
 $miSnap.Add_Click({ Start-SnapMode })
+$miUpd = $menu.Items.Add('Vérifier les mises à jour')
+$miUpd.Add_Click({ Check-Update $true })
 $miReload = $menu.Items.Add('Redémarrer')
 $miReload.Add_Click({ Restart-Nyx })
 $miStart = New-Object System.Windows.Forms.ToolStripMenuItem 'Lancer au démarrage de Windows'
@@ -3965,7 +3971,7 @@ $tray.Add_MouseDoubleClick({ Show-Settings })
 # ------------------------- Fenêtre de personnalisation -------------------------
 $ThemeOrder = 'Name', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
     'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos', 'MusicLaunch', 'MusicApp', 'ClickThrough',
-    'Look', 'PillShape', 'Outline', 'EqStyle', 'ArtStyle', 'RestFace', 'Blink', 'Scale', 'AlertSound', 'IdleShow', 'EnterAnim', 'CatStyle', 'CatEars', 'Mouth', 'CatColor', 'CatMark', 'BarEyes', 'BarClock', 'BarCat'
+    'Look', 'PillShape', 'Outline', 'EqStyle', 'ArtStyle', 'RestFace', 'Blink', 'Scale', 'AlertSound', 'IdleShow', 'EnterAnim', 'CatStyle', 'CatEars', 'Mouth', 'CatColor', 'CatMark', 'BarEyes', 'BarClock', 'BarCat', 'UpdateCheck'
 $Presets = [ordered]@{
     'Zen endormi' = @{ Look = 'zen'; Avatar = 'eyes'; Outline = 'none'; Glass = '2'; Float = '1'; Background = '#101114'; BackgroundOpacity = '0.55'; Eyes = '#E8E8EA'; Accent = '#9AA0A6'; Text = '#F2F2F4'; SubText = '#A8ACB3'; EyeWidth = '10'; EyeHeight = '8'; EyeGap = '8'; InputBackground = '#26272C' }
     'Clair'     = @{ Look = 'classic'; Outline = 'thin'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#F4F3EF'; BackgroundOpacity = '0.92'; GlassTint = '#FFFFFF'; Eyes = '#1D1D1F'; Pupil = '#FFFFFF'; Accent = '#FF7A45'; Text = '#1D1D1F'; SubText = '#5A5A62'; EyeRoundness = '1'; InputBackground = '#E6E4DE' }
@@ -4011,6 +4017,105 @@ function Restart-Nyx {
     try { $mutex.ReleaseMutex() } catch {}
     Start-Process wscript.exe "`"$(Join-Path $dir 'Nyx.vbs')`""
     $win.Dispatcher.InvokeShutdown()
+}
+
+# ------------------------- Mises à jour (depuis GitHub) -------------------------
+# Nyx lit seulement la dernière version publiée sur GitHub (aucune donnée envoyée).
+# Il ne remplace que ses propres fichiers programme, jamais tes données (%APPDATA%\Nyx) ni tes phrases (intents.txt).
+$UpdateBase = 'https://raw.githubusercontent.com/iron08/nyx-widget/main/'
+$UpdateFiles = @('Nyx.ps1', 'Nyx.vbs', 'Nyx-debug.cmd')
+$script:upd = @{ state = 'idle'; task = $null; pending = $null; files = $null; remoteVer = $null; manual = $false; thenApply = $false }
+$script:updTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:updTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+function Get-NyxVersionIn([string]$code) { if ($code -match '\$NyxVersion\s*=\s*''([0-9.]+)''') { try { return [version]$Matches[1] } catch { } }; $null }
+function Upd-Url([string]$f) { $UpdateBase + $f + '?nocache=' + [DateTime]::UtcNow.Ticks }
+function Check-Update([bool]$manual = $false, [bool]$thenApply = $false) {
+    $u2 = $script:upd
+    if ($u2.state -eq 'available') { if ($thenApply) { Start-Update } elseif ($manual) { Reply 'Mise à jour disponible' "Version $($u2.remoteVer) · dis « mets à jour »" 6 'wow' }; return }
+    if ($u2.state -ne 'idle') { if ($manual) { Reply 'Mise à jour' 'Je m''en occupe déjà…' 3 'think' }; return }
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    $u2.manual = $manual; $u2.thenApply = $thenApply; $u2.state = 'check'
+    $u2.task = $script:http.GetStringAsync((Upd-Url 'Nyx.ps1'))
+    if ($manual) { Reply 'Mise à jour' 'Je regarde sur GitHub…' 4 'think' }
+    $script:updTimer.Start()
+}
+function Start-Update {
+    $u2 = $script:upd
+    if ($u2.state -ne 'available') { Check-Update $true $true; return }
+    $u2.state = 'download'; $u2.pending = @{}
+    foreach ($f in $UpdateFiles) { if (-not $u2.files.ContainsKey($f)) { $u2.pending[$f] = $script:http.GetStringAsync((Upd-Url $f)) } }
+    Reply 'Mise à jour' "Téléchargement de la version $($u2.remoteVer)…" 6 'think'
+    $script:updTimer.Start()
+}
+function Apply-Update {
+    $u2 = $script:upd
+    # 1) le nouveau Nyx.ps1 doit être un script PowerShell valide, sinon on ne touche à rien
+    $perr = $null; $null = [System.Management.Automation.Language.Parser]::ParseInput($u2.files['Nyx.ps1'], [ref]$null, [ref]$perr)
+    if ($perr -and $perr.Count -gt 0) {
+        Log "Mise à jour annulée : fichier reçu invalide ($($perr[0].Message))"
+        $u2.state = 'idle'; $u2.files = $null; Reply 'Mise à jour annulée' 'Le fichier reçu semble abîmé, rien n''a été changé' 6 'confused'; return
+    }
+    # 2) écriture à côté (.new), copie de secours (.bak), puis remplacement
+    $done = @()
+    try {
+        foreach ($f in $UpdateFiles) {
+            $txt = ($u2.files[$f] -replace "`r?`n", "`r`n")
+            $enc = if ($f -like '*.ps1') { New-Object System.Text.UTF8Encoding($true) } else { New-Object System.Text.UTF8Encoding($false) }
+            $dst = Join-Path $dir $f
+            [System.IO.File]::WriteAllText("$dst.new", $txt, $enc)
+        }
+        foreach ($f in $UpdateFiles) {
+            $dst = Join-Path $dir $f
+            if (Test-Path $dst) { Copy-Item $dst "$dst.bak" -Force }
+            Move-Item "$dst.new" $dst -Force; $done += $f
+        }
+    } catch {
+        Log "Mise à jour : écriture impossible ($_)"
+        # retour arrière avec les copies de secours
+        foreach ($f in $done) { $dst = Join-Path $dir $f; if (Test-Path "$dst.bak") { Copy-Item "$dst.bak" $dst -Force } }
+        foreach ($f in $UpdateFiles) { $dst = Join-Path $dir $f; if (Test-Path "$dst.new") { Remove-Item "$dst.new" -Force -ErrorAction SilentlyContinue } }
+        $u2.state = 'idle'; Reply 'Mise à jour impossible' 'Je n''ai pas pu écrire mes fichiers' 6 'confused'; return
+    }
+    Log "Mise à jour : $NyxVersion -> $($u2.remoteVer)"
+    Reply 'Mis à jour !' "Version $($u2.remoteVer) · je redémarre" 3 'happy'
+    $rt = New-Object System.Windows.Threading.DispatcherTimer; $rt.Interval = [TimeSpan]::FromMilliseconds(1800)
+    $rt.Add_Tick({ param($s2, $e2) $s2.Stop(); Restart-Nyx }); $rt.Start()
+}
+$script:updTimer.Add_Tick({
+    try {
+        $u2 = $script:upd
+        if ($u2.state -eq 'check') {
+            $tk = $u2.task; if (-not $tk.IsCompleted) { return }
+            $script:updTimer.Stop()
+            if ($tk.IsFaulted -or $tk.IsCanceled) {
+                $u2.state = 'idle'; Log "Mise à jour : GitHub injoignable ($($tk.Exception.InnerException.Message))"
+                if ($u2.manual) { Reply 'Mise à jour' 'GitHub est injoignable pour le moment' 5 'confused' }; return
+            }
+            $code = $tk.Result; $rv = Get-NyxVersionIn $code
+            $memory.lastUpdateCheck = (Get-Date).ToString('yyyy-MM-dd'); Save-Memory
+            if (-not $rv -or $rv -le [version]$NyxVersion) {
+                $u2.state = 'idle'; if ($u2.manual) { Reply 'Nyx est à jour' "Version $NyxVersion" 4 'happy' }; return
+            }
+            $u2.remoteVer = $rv; $u2.files = @{ 'Nyx.ps1' = $code }; $u2.state = 'available'
+            if ($u2.thenApply) { Start-Update; return }
+            Reply 'Mise à jour disponible' "Version $rv · dis « mets à jour »" 8 'wow'
+            try { $tray.ShowBalloonTip(5000, $T.Name, "Nouvelle version $rv disponible. Dis « mets à jour » à Nyx.", 'Info') } catch { }
+        } elseif ($u2.state -eq 'download') {
+            foreach ($tk in $u2.pending.Values) { if (-not $tk.IsCompleted) { return } }
+            $script:updTimer.Stop()
+            foreach ($f in @($u2.pending.Keys)) {
+                $tk = $u2.pending[$f]
+                if ($tk.IsFaulted -or $tk.IsCanceled) { $u2.state = 'available'; Log "Mise à jour : $f non téléchargé"; Reply 'Mise à jour' 'Téléchargement interrompu, réessaie plus tard' 5 'confused'; return }
+                $u2.files[$f] = $tk.Result
+            }
+            Apply-Update
+        }
+    } catch { Log "Mise à jour : $_"; $script:upd.state = 'idle'; $script:updTimer.Stop() }
+})
+# vérification discrète une fois par jour, 30 s après le démarrage
+if ($T.UpdateCheck -ne '0') {
+    $updStart = New-Object System.Windows.Threading.DispatcherTimer; $updStart.Interval = [TimeSpan]::FromSeconds(30)
+    $updStart.Add_Tick({ param($s2, $e2) $s2.Stop(); if ($memory.lastUpdateCheck -ne (Get-Date).ToString('yyyy-MM-dd')) { Check-Update $false } })
+    $updStart.Start()
 }
 
 $script:setXaml = @'
@@ -4446,6 +4551,7 @@ function Build-Form {
     Add-Choice 'BarEyes' 'Yeux dans la barre' @(@('peek', 'De temps en temps'), @('always', 'Toujours'), @('none', 'Jamais'))
     Add-Choice 'BarClock' 'Heure dans la barre' @(@('0', 'Non'), @('1', 'Oui'))
     if ($script:E.Avatar -eq 'cat') { Add-Choice 'BarCat' 'Chat dans la barre' @(@('auto', 'Selon le style du chat'), @('almond', 'Yeux en amande'), @('nose', 'Amande + nez'), @('face', 'Visage complet'), @('kawaii', 'Chaton kawaii'), @('tigre', 'Tigré'), @('siamois', 'Siamois')) }
+    Add-Choice 'UpdateCheck' 'Mises à jour' @(@('1', 'Vérifier une fois par jour'), @('0', 'Seulement quand je demande'))
     Add-Choice 'GameMode' 'Mode jeu' @(@('1', 'Trait noir quand un jeu est en plein écran'), @('0', 'Jamais'))
     Add-Row 'Raccourci' (New-SetTextBox 'Hotkey')
     $ck = New-Object System.Windows.Controls.CheckBox; $ck.Content = 'Lancer au démarrage de Windows'; $ck.Foreground = Br '#EDEDF2'
