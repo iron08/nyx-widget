@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.0'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -1170,6 +1170,7 @@ function Handle-Say([string]$raw) {
     if ($raw -match '^(jeux|jouer|on joue|joue avec moi|mini-?jeux|liste des jeux)\s*\??$') { Show-Games 'accueil'; return }
     if ($raw -match '^(mets?[- ](toi )?[àa] jour|fais (la )?mise [àa] jour|installe (la )?mise [àa] jour|update)') { Start-Update; return }
     if ($raw -match '(mises? [àa] jour|maj\b|es[- ]tu [àa] jour|tu es [àa] jour)') { Check-Update $true; return }
+    if ($raw -match '^(les )?nouveaut[ée]s|^quoi de neuf') { Show-News; return }
     if ($raw -match '^(quelle )?version') { Reply "Nyx $NyxVersion" 'Dis « mise à jour » pour vérifier s''il y a mieux' 5 'happy'; return }
     if ($raw -match '^(morpion|tic-?tac-?toe)') { if ($raw -match '2|deux') { $GS.tttMode = '2j' } else { $GS.tttMode = 'nyx' }; Show-Games 'morpion'; return }
     if ($raw -match '^(chifoumi|pierre[- ]feuille[- ]ciseaux?|shifumi)') { Show-Games 'chifoumi'; return }
@@ -1446,7 +1447,11 @@ try { if (Test-Path $memFile) { $m = Get-Content $memFile -Raw -Encoding UTF8 | 
 function Save-Notes { [System.IO.File]::WriteAllText($notesFile, (ConvertTo-Json -InputObject @($notes) -Depth 3), $utf8) }
 function Save-Events { $data = @($events | Sort-Object Date | ForEach-Object { @{ Label = $_.Label; Date = $_.Date.ToString('yyyy-MM-dd') } }); [System.IO.File]::WriteAllText($eventsFile, (ConvertTo-Json -InputObject $data -Depth 3), $utf8) }
 $memory.best = @{}
-try { if (Test-Path $memFile) { $mbj = (Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json).best; if ($mbj) { foreach ($pp in $mbj.PSObject.Properties) { $memory.best[$pp.Name] = $pp.Value } } } } catch {}
+try { if (Test-Path $memFile) {
+        $mjs = Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($mjs.best) { foreach ($pp in $mjs.best.PSObject.Properties) { $memory.best[$pp.Name] = $pp.Value } }
+        if ($mjs.lastVersion) { $memory.lastVersion = [string]$mjs.lastVersion }
+        if ($mjs.lastUpdateCheck) { $memory.lastUpdateCheck = [string]$mjs.lastUpdateCheck } } } catch {}
 function Save-Memory { [System.IO.File]::WriteAllText($memFile, (ConvertTo-Json -InputObject $memory), $utf8) }
 function Get-NoteById($id) { foreach ($n in $notes) { if ($n.Id -eq $id) { return $n } }; $null }
 
@@ -4111,6 +4116,22 @@ $script:updTimer.Add_Tick({
         }
     } catch { Log "Mise à jour : $_"; $script:upd.state = 'idle'; $script:updTimer.Stop() }
 })
+# Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
+$NyxNews = [ordered]@{
+    '1.4.1' = 'Nyx te prévient quand il vient d''être mis à jour'
+    '1.4.0' = 'Mises à jour automatiques, styles et chats, barre focus/jeu, 9 nouveaux jeux'
+}
+function Show-News { $nw = $NyxNews[$NyxVersion]; Reply "Nouveautés $NyxVersion" $(if ($nw) { $nw } else { 'Petites améliorations' }) 8 'happy' }
+# (une version sans ce suivi vient de se mettre à jour : sa copie de secours est toute récente)
+$justUpdated = $false
+try { $bakF = Join-Path $dir 'Nyx.ps1.bak'; $justUpdated = (-not $memory.lastVersion) -and (Test-Path $bakF) -and ((Get-Date) - (Get-Item $bakF).LastWriteTime).TotalMinutes -lt 10 } catch { }
+if (($memory.lastVersion -and $memory.lastVersion -ne $NyxVersion) -or $justUpdated) {
+    # on vient d'être mis à jour : on le dit, 5 s après le démarrage
+    $newsT = New-Object System.Windows.Threading.DispatcherTimer; $newsT.Interval = [TimeSpan]::FromSeconds(5)
+    $newsT.Add_Tick({ param($s2, $e2) $s2.Stop(); Reply "Mis à jour en $NyxVersion" $(if ($NyxNews[$NyxVersion]) { $NyxNews[$NyxVersion] } else { 'Dis « nouveautés » pour en savoir plus' }) 8 'wow'; Confetti 30 })
+    $newsT.Start()
+}
+if ($memory.lastVersion -ne $NyxVersion) { $memory.lastVersion = $NyxVersion; try { Save-Memory } catch { } }
 # vérification discrète une fois par jour, 30 s après le démarrage
 if ($T.UpdateCheck -ne '0') {
     $updStart = New-Object System.Windows.Threading.DispatcherTimer; $updStart.Interval = [TimeSpan]::FromSeconds(30)
