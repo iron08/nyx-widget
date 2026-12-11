@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.2'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -1042,6 +1042,32 @@ function Reply($l1, $l2, $sec = 5, $mood = 'normal') {
     $S.peekUntil = $S.replyUntil
 }
 function Push-Alert($l1, $l2) { $alerts.Enqueue(@($l1, $l2)); if ($alerts.Count -eq 1) { Play-Sound } }
+# Question dans la capsule : Nyx s'ouvre et propose des boutons ; $choices = @(@('Oui', { ... }), @('Plus tard', { ... }))
+function Ask-Alert($l1, $l2, $choices) { $alerts.Enqueue(@($l1, $l2, $choices)); if ($alerts.Count -eq 1) { Play-Sound } }
+$U.AskBtns = New-Object System.Windows.Controls.StackPanel; $U.AskBtns.Orientation = 'Horizontal'; $U.AskBtns.HorizontalAlignment = 'Left'; $U.AskBtns.VerticalAlignment = 'Bottom'
+$U.AskBtns.Margin = New-Object System.Windows.Thickness(94, 0, 0, 12); $U.AskBtns.Visibility = 'Collapsed'
+$null = $U.Big.Children.Add($U.AskBtns)
+$script:askFor = $null
+function Show-AskButtons($alertItem) {
+    if ($script:askFor -eq $alertItem) { return }
+    $script:askFor = $alertItem; $U.AskBtns.Children.Clear()
+    $first = $true
+    foreach ($ch in $alertItem[2]) {
+        $ab = New-Object System.Windows.Controls.Border; $ab.CornerRadius = New-Object System.Windows.CornerRadius(11); $ab.Padding = New-Object System.Windows.Thickness(14, 4, 14, 5)
+        $ab.Margin = New-Object System.Windows.Thickness(0, 0, 8, 0); $ab.Cursor = 'Hand'; $ab.Tag = $ch[1]
+        $ab.Background = $(if ($first) { Br $T.Accent 0.9 } else { Br '#FFFFFF' 0.12 })
+        $at = New-Object System.Windows.Controls.TextBlock; $at.Text = $ch[0]; $at.FontSize = 12.5; $at.FontWeight = 'SemiBold'
+        $at.Foreground = $(if ($first) { Br '#FFFFFF' } else { $textBr }); $ab.Child = $at
+        $ab.Add_MouseEnter({ param($s2, $e2) $s2.Opacity = 0.85 }); $ab.Add_MouseLeave({ param($s2, $e2) $s2.Opacity = 1 })
+        $ab.Add_MouseLeftButtonUp({ param($s2, $e2)
+                $e2.Handled = $true
+                $act = $s2.Tag
+                if ($alerts.Count -gt 0) { $null = $alerts.Dequeue() }; $script:askFor = $null
+                try { if ($act) { & $act } } catch { Log "Choix : $_" }
+                Tick })
+        $null = $U.AskBtns.Children.Add($ab); $first = $false
+    }
+}
 function Fmt-Dur($sec) {
     $ts = [TimeSpan]::FromSeconds([math]::Max(0, [math]::Ceiling($sec)))
     if ($ts.TotalHours -ge 1) { '{0}:{1:00}:{2:00}' -f [int][math]::Floor($ts.TotalHours), $ts.Minutes, $ts.Seconds }
@@ -1451,7 +1477,8 @@ try { if (Test-Path $memFile) {
         $mjs = Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($mjs.best) { foreach ($pp in $mjs.best.PSObject.Properties) { $memory.best[$pp.Name] = $pp.Value } }
         if ($mjs.lastVersion) { $memory.lastVersion = [string]$mjs.lastVersion }
-        if ($mjs.lastUpdateCheck) { $memory.lastUpdateCheck = [string]$mjs.lastUpdateCheck } } } catch {}
+        if ($mjs.lastUpdateCheck) { $memory.lastUpdateCheck = [string]$mjs.lastUpdateCheck }
+        if ($mjs.pendingUpdate) { $memory.pendingUpdate = [string]$mjs.pendingUpdate } } } catch {}
 function Save-Memory { [System.IO.File]::WriteAllText($memFile, (ConvertTo-Json -InputObject $memory), $utf8) }
 function Get-NoteById($id) { foreach ($n in $notes) { if ($n.Id -eq $id) { return $n } }; $null }
 
@@ -3788,6 +3815,10 @@ function Tick {
     if ($T.IdleShow -ne 'eyes') { SetText $U.Clock $now.ToString('HH:mm') }
     if ($script:barOn -and $script:barClock) { SetText $script:barClock $now.ToString('HH:mm') }
     Vis $U.Buttons ($mode -eq 'music' -and -not $S.typing)
+    $askItem = if ($sticky) { $alerts.Peek() } else { $null }
+    $hasAsk = $askItem -and $askItem.Count -ge 3 -and $askItem[2]
+    if ($hasAsk) { Show-AskButtons $askItem } elseif ($script:askFor) { $script:askFor = $null }
+    Vis $U.AskBtns ([bool]$hasAsk -and -not $S.typing)
     SetText $U.BPlay $(if ($playing) { [string][char]0xE769 } else { [string][char]0xE768 })
 
     $eq = $playing -and -not $smallTxt -and $T.EqStyle -ne 'none'
@@ -3885,7 +3916,9 @@ function Reset-Position {
 $U.Pill.Add_MouseLeftButtonUp({
     param($sender, $e)
     if ($S.dragged) { $S.dragged = $false; return }
-    if ($alerts.Count -gt 0) { $null = $alerts.Dequeue(); if ($alerts.Count -gt 0) { Play-Sound }; Tick; return }
+    if ($alerts.Count -gt 0) {
+        if ($alerts.Peek().Count -ge 3) { return }   # question : il faut cliquer sur un bouton
+        $null = $alerts.Dequeue(); if ($alerts.Count -gt 0) { Play-Sound }; Tick; return }
     Start-Typing
 })
 $U.BPrev.Add_MouseLeftButtonUp({ param($s2, $e) Media-Cmd 'prev'; $e.Handled = $true })
@@ -4035,7 +4068,7 @@ function Get-NyxVersionIn([string]$code) { if ($code -match '\$NyxVersion\s*=\s*
 function Upd-Url([string]$f) { $UpdateBase + $f + '?nocache=' + [DateTime]::UtcNow.Ticks }
 function Check-Update([bool]$manual = $false, [bool]$thenApply = $false) {
     $u2 = $script:upd
-    if ($u2.state -eq 'available') { if ($thenApply) { Start-Update } elseif ($manual) { Reply 'Mise à jour disponible' "Version $($u2.remoteVer) · dis « mets à jour »" 6 'wow' }; return }
+    if ($u2.state -eq 'available') { if ($thenApply) { Start-Update } elseif ($manual) { Ask-Alert 'Nouvelle mise à jour disponible' "Version $($u2.remoteVer) (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Start-Update }), @('Plus tard', { })) }; return }
     if ($u2.state -ne 'idle') { if ($manual) { Reply 'Mise à jour' 'Je m''en occupe déjà…' 3 'think' }; return }
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
     $u2.manual = $manual; $u2.thenApply = $thenApply; $u2.state = 'check'
@@ -4098,12 +4131,13 @@ $script:updTimer.Add_Tick({
             $code = $tk.Result; $rv = Get-NyxVersionIn $code
             $memory.lastUpdateCheck = (Get-Date).ToString('yyyy-MM-dd'); Save-Memory
             if (-not $rv -or $rv -le [version]$NyxVersion) {
+                if ($memory.pendingUpdate) { $memory.Remove('pendingUpdate'); Save-Memory }
                 $u2.state = 'idle'; if ($u2.manual) { Reply 'Nyx est à jour' "Version $NyxVersion" 4 'happy' }; return
             }
             $u2.remoteVer = $rv; $u2.files = @{ 'Nyx.ps1' = $code }; $u2.state = 'available'
+            $memory.pendingUpdate = [string]$rv; Save-Memory
             if ($u2.thenApply) { Start-Update; return }
-            Reply 'Mise à jour disponible' "Version $rv · dis « mets à jour »" 8 'wow'
-            try { $tray.ShowBalloonTip(5000, $T.Name, "Nouvelle version $rv disponible. Dis « mets à jour » à Nyx.", 'Info') } catch { }
+            Ask-Alert 'Nouvelle mise à jour disponible' "Version $rv (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Start-Update }), @('Plus tard', { Reply 'D''accord' 'Je te la reproposerai au prochain démarrage' 4 'happy' })) 
         } elseif ($u2.state -eq 'download') {
             foreach ($tk in $u2.pending.Values) { if (-not $tk.IsCompleted) { return } }
             $script:updTimer.Stop()
@@ -4118,6 +4152,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.2' = 'Nyx s''ouvre pour te proposer les mises à jour : clique sur Oui ou Plus tard'
     '1.4.1' = 'Nyx te prévient quand il vient d''être mis à jour'
     '1.4.0' = 'Mises à jour automatiques, styles et chats, barre focus/jeu, 9 nouveaux jeux'
 }
@@ -4132,8 +4167,17 @@ if (($memory.lastVersion -and $memory.lastVersion -ne $NyxVersion) -or $justUpda
     $newsT.Start()
 }
 if ($memory.lastVersion -ne $NyxVersion) { $memory.lastVersion = $NyxVersion; try { Save-Memory } catch { } }
+# mise à jour déjà trouvée mais pas encore faite : Nyx la repropose à chaque démarrage
+$pendingVer = $null; try { if ($memory.pendingUpdate) { $pendingVer = [version]$memory.pendingUpdate } } catch { }
+if ($pendingVer -and $pendingVer -le [version]$NyxVersion) { $memory.Remove('pendingUpdate'); try { Save-Memory } catch { }; $pendingVer = $null }
+if ($pendingVer) {
+    $pendT = New-Object System.Windows.Threading.DispatcherTimer; $pendT.Interval = [TimeSpan]::FromSeconds(6)
+    $pendT.Add_Tick({ param($s2, $e2) $s2.Stop()
+            Ask-Alert 'Une mise à jour t''attend' "Version $($memory.pendingUpdate) (tu as la $NyxVersion). Tu veux la faire ?" @(@('Oui, mettre à jour', { Check-Update $true $true }), @('Plus tard', { Reply 'D''accord' 'Je te la reproposerai au prochain démarrage' 4 'happy' })) })
+    $pendT.Start()
+}
 # vérification discrète une fois par jour, 30 s après le démarrage
-if ($T.UpdateCheck -ne '0') {
+if ($T.UpdateCheck -ne '0' -and -not $pendingVer) {
     $updStart = New-Object System.Windows.Threading.DispatcherTimer; $updStart.Interval = [TimeSpan]::FromSeconds(30)
     $updStart.Add_Tick({ param($s2, $e2) $s2.Stop(); if ($memory.lastUpdateCheck -ne (Get-Date).ToString('yyyy-MM-dd')) { Check-Update $false } })
     $updStart.Start()
