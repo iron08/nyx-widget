@@ -128,6 +128,60 @@ public static class NyxTTT {
   // meilleur coup pour O (Nyx) ; plateau = 9 caractères 'X', 'O' ou ' '
   public static int Best(string board) { char[] b = board.ToCharArray(); int bi = -1, bv = -99; for (int i = 0; i < 9; i++) if (b[i] == ' ') { b[i] = 'O'; int v = MM(b, 'X', 1); b[i] = ' '; if (v > bv) { bv = v; bi = i; } } return bi; }
 }
+public static class NyxC4 {
+  // plateau : 42 caractères (6 lignes x 7 colonnes, ligne 0 en haut) : '.', 'X' (joueur), 'O' (Nyx)
+  static readonly int[] Order = { 3, 2, 4, 1, 5, 0, 6 };
+  static int Drop(char[] b, int c) { for (int r = 5; r >= 0; r--) if (b[r * 7 + c] == '.') return r * 7 + c; return -1; }
+  static bool Win(char[] b, char p) {
+    for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) {
+      if (b[r * 7 + c] != p) continue;
+      if (c <= 3 && b[r * 7 + c + 1] == p && b[r * 7 + c + 2] == p && b[r * 7 + c + 3] == p) return true;
+      if (r <= 2 && b[(r + 1) * 7 + c] == p && b[(r + 2) * 7 + c] == p && b[(r + 3) * 7 + c] == p) return true;
+      if (r <= 2 && c <= 3 && b[(r + 1) * 7 + c + 1] == p && b[(r + 2) * 7 + c + 2] == p && b[(r + 3) * 7 + c + 3] == p) return true;
+      if (r <= 2 && c >= 3 && b[(r + 1) * 7 + c - 1] == p && b[(r + 2) * 7 + c - 2] == p && b[(r + 3) * 7 + c - 3] == p) return true;
+    }
+    return false;
+  }
+  static int Win4(char[] b, char p, char o, int i0, int di) {
+    int mine = 0, emp = 0, opp = 0;
+    for (int k = 0; k < 4; k++) { char v = b[i0 + di * k]; if (v == p) mine++; else if (v == o) opp++; else emp++; }
+    if (mine == 3 && emp == 1) return 5; if (mine == 2 && emp == 2) return 2; if (opp == 3 && emp == 1) return -4; return 0;
+  }
+  static int Eval(char[] b, char p) {
+    char o = p == 'O' ? 'X' : 'O'; int s = 0;
+    for (int r = 0; r < 6; r++) if (b[r * 7 + 3] == p) s += 3;
+    for (int r = 0; r < 6; r++) for (int c = 0; c < 7; c++) {
+      if (c <= 3) s += Win4(b, p, o, r * 7 + c, 1);
+      if (r <= 2) s += Win4(b, p, o, r * 7 + c, 7);
+      if (r <= 2 && c <= 3) s += Win4(b, p, o, r * 7 + c, 8);
+      if (r <= 2 && c >= 3) s += Win4(b, p, o, r * 7 + c, 6);
+    }
+    return s;
+  }
+  static int Neg(char[] b, int d, int a, int be, char p) {
+    char o = p == 'O' ? 'X' : 'O';
+    if (Win(b, o)) return -100000 - d;
+    if (d == 0) return Eval(b, p);
+    int best = -1000000000; bool any = false;
+    foreach (int c in Order) {
+      int i = Drop(b, c); if (i < 0) continue; any = true;
+      b[i] = p; int v = -Neg(b, d - 1, -be, -a, o); b[i] = '.';
+      if (v > best) best = v; if (best > a) a = best; if (a >= be) break;
+    }
+    return any ? best : 0;
+  }
+  public static int Best(string s, int depth) {
+    char[] b = s.ToCharArray();
+    foreach (int c in Order) { int i = Drop(b, c); if (i < 0) continue; b[i] = 'O'; bool w = Win(b, 'O'); b[i] = '.'; if (w) return c; }
+    int bc = -1, bv = -2000000000, a = -1000000000, be = 1000000000;
+    foreach (int c in Order) {
+      int i = Drop(b, c); if (i < 0) continue;
+      b[i] = 'O'; int v = -Neg(b, depth - 1, -be, -a, 'X'); b[i] = '.';
+      if (bc < 0 || v > bv) { bv = v; bc = c; } if (v > a) a = v;
+    }
+    return bc < 0 ? 3 : bc;
+  }
+}
 "@ -ReferencedAssemblies System.Windows.Forms
 $wpfRefs = @([System.Windows.Window].Assembly.Location, [System.Windows.UIElement].Assembly.Location, [System.Windows.DependencyObject].Assembly.Location, [System.Xaml.XamlReader].Assembly.Location)
 Add-Type -TypeDefinition @"
@@ -314,7 +368,8 @@ $T = [ordered]@{
     Text = '#FFFFFF'; SubText = '#B9B9C3'; Border = '#00FFFFFF'; BorderWidth = '0'; InputBackground = '#1E1E24'
     Font = 'Segoe UI'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; EyeRoundness = '1'
     WidthIdle = '84'; WidthWide = '150'; Height = '30'; OpenWidth = '380'; OpenHeight = '112'
-    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'; MusicLaunch = '0'; MusicApp = 'spotify'
+    PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'; MusicLaunch = '0'; MusicApp = 'spotify'; ClickThrough = '1'
+    Look = 'classic'; PillShape = 'pill'; Outline = 'none'; EqStyle = 'bars'; ArtStyle = 'square'; RestFace = 'neutral'; Blink = 'normal'; Scale = '1'; AlertSound = 'exclamation'; IdleShow = 'eyes'; EnterAnim = 'bounce'; CatStyle = 'noir'; CatEars = '1'; Mouth = 'none'; CatColor = '#18181C'; CatMark = '#C9731F'; BarEyes = 'peek'; BarClock = '0'; BarCat = 'auto'
 }
 $themeFile = Join-Path $dataDir 'theme.txt'
 if (Test-Path $themeFile) {
@@ -324,7 +379,10 @@ if (Test-Path $themeFile) {
     }
 }
 $inv = [Globalization.CultureInfo]::InvariantCulture
-function N($k) { [double]::Parse(($T[$k] -replace ',', '.'), $inv) }
+if ($T.Avatar -ne 'cat' -and $T.Look -in $null, '', 'classic' -and $T.EyeWidth -eq '11' -and $T.EyeHeight -eq '9' -and $T.EyeGap -eq '10') { $T.EyeWidth = '7'; $T.EyeHeight = '11'; $T.EyeGap = '7' }
+$ScaleKeys = 'EyeWidth', 'EyeHeight', 'EyeGap', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight'
+$UiScale = 1.0; try { $UiScale = [math]::Max(0.6, [math]::Min(1.6, [double]::Parse(([string]$T.Scale -replace ',', '.'), $inv))) } catch {}
+function N($k) { $nv = [double]::Parse(($T[$k] -replace ',', '.'), $inv); if ($UiScale -ne 1 -and $ScaleKeys -contains $k) { $nv *= $UiScale }; $nv }
 function Col($hex) { [System.Windows.Media.ColorConverter]::ConvertFromString($hex) }
 function Br($hex, $op = 1) { $b = New-Object System.Windows.Media.SolidColorBrush (Col $hex); $b.Opacity = $op; $b.Freeze(); $b }
 
@@ -340,7 +398,7 @@ $xaml = @'
   <Grid>
    <StackPanel x:Name="Stack" HorizontalAlignment="Center" VerticalAlignment="Top" Background="#01000000">
     <Grid x:Name="PillHost" HorizontalAlignment="Center">
-    <Canvas x:Name="Ears" IsHitTestVisible="True"/>
+    <Canvas x:Name="Ears" IsHitTestVisible="True" HorizontalAlignment="Center" Width="0"/>
     <Border x:Name="Pill" HorizontalAlignment="Center" VerticalAlignment="Top" ClipToBounds="True" Cursor="Hand">
       <Grid x:Name="Inner">
         <Border x:Name="GlassImg" Visibility="Collapsed"/>
@@ -409,13 +467,13 @@ $bgOp = N 'BackgroundOpacity'
 $glassMode = N 'Glass'
 $float = (N 'Float') -gt 0
 $streamVisible = (N 'StreamVisible') -gt 0
-if ($T.Avatar -eq 'cat') { $float = $true }
 $preSeason = $false
 if ($T.Seasonal -ne '0') { $md0 = (Get-Date).Month * 100 + (Get-Date).Day; $preSeason = ($md0 -ge 1201 -or $md0 -le 228 -or ($md0 -ge 1024 -and $md0 -le 1101)) }
 if ($preSeason) { $float = $true }
-$PT = if ($preSeason) { 24 } elseif ($T.Avatar -eq 'cat') { 14 } elseif ($float) { 6 } else { 0 }
+$CatEarsOn = $T.Avatar -eq 'cat' -and $T.CatEars -ne '0'
+$PT = if ($preSeason) { 24 } elseif ($T.Avatar -eq 'cat' -and $float -and $CatEarsOn) { 14 } elseif ($float) { 6 } else { 0 }
 $U.Pill.Margin = New-Object System.Windows.Thickness(0, $PT, 0, 0)
-function PillCR($r) { if ($float) { New-Object System.Windows.CornerRadius($r) } else { New-Object System.Windows.CornerRadius(0, 0, $r, $r) } }
+function PillCR($r) { if ($T.PillShape -eq 'soft') { $r = [math]::Min($r, 11) } elseif ($T.PillShape -eq 'square') { $r = [math]::Min($r, 5) }; if ($float) { New-Object System.Windows.CornerRadius($r) } else { New-Object System.Windows.CornerRadius(0, 0, $r, $r) } }
 function GradStops($sx, $sy, $ex, $ey, $stops) {
     $g = New-Object System.Windows.Media.LinearGradientBrush
     $g.StartPoint = New-Object System.Windows.Point($sx, $sy); $g.EndPoint = New-Object System.Windows.Point($ex, $ey)
@@ -456,6 +514,95 @@ $U.NotesPanel.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.4, 0), @('#FFFFFF
 $U.Big.Width = $OW; $U.Big.Height = $OH
 $accent = Br $T.Accent; $textBr = Br $T.Text; $subBr = Br $T.SubText
 foreach ($q in 'Q1', 'Q2', 'Q3') { $U[$q].Fill = $accent; $U[$q].RenderTransform = New-Object System.Windows.Media.ScaleTransform(1, 0.3) }
+function Dash-Array([double]$on, [double]$off) { $dc = New-Object System.Windows.Media.DoubleCollection; $dc.Add($on); $dc.Add($off); , $dc }
+$script:eqDots = @(); $script:eqWave = $null
+if ($T.EqStyle -eq 'dots') {
+    foreach ($q in 'Q1', 'Q2', 'Q3') { $U[$q].Visibility = 'Collapsed' }
+    foreach ($di in 0..2) {
+        $dot = New-Object System.Windows.Shapes.Ellipse; $dot.Width = 4; $dot.Height = 4; $dot.Fill = $accent; $dot.VerticalAlignment = 'Center'
+        $dot.Margin = New-Object System.Windows.Thickness(1.5, 0, 1.5, 0); $dot.RenderTransform = New-Object System.Windows.Media.TranslateTransform
+        $null = $U.Eq.Children.Add($dot); $script:eqDots += , $dot
+    }
+} elseif ($T.EqStyle -eq 'wave') {
+    foreach ($q in 'Q1', 'Q2', 'Q3') { $U[$q].Visibility = 'Collapsed' }
+    $wc = New-Object System.Windows.Controls.Canvas; $wc.Width = 16; $wc.Height = 12; $wc.ClipToBounds = $true
+    $wv = New-Object System.Windows.Shapes.Path; $wv.Data = [System.Windows.Media.Geometry]::Parse('M0,6 q2,-5 4,0 t4,0 t4,0 t4,0 t4,0 t4,0')
+    $wv.Stroke = $accent; $wv.StrokeThickness = 1.7; $wv.StrokeStartLineCap = 'Round'; $wv.StrokeEndLineCap = 'Round'
+    $wv.RenderTransform = New-Object System.Windows.Media.TranslateTransform
+    $null = $wc.Children.Add($wv); $null = $U.Eq.Children.Add($wc); $script:eqWave = $wv
+}
+function EqAlt-Run([bool]$on) {
+    foreach ($di in 0..($script:eqDots.Count - 1)) {
+        if ($script:eqDots.Count -eq 0) { break }
+        $dtf = $script:eqDots[$di].RenderTransform
+        if ($on) { Loop $dtf $P.TY -2.6 2.6 (360 + 110 * $di) } else { $dtf.BeginAnimation($P.TY, $null) }
+    }
+    if ($script:eqWave) {
+        $wtf = $script:eqWave.RenderTransform
+        if ($on) {
+            $wa = New-Object System.Windows.Media.Animation.DoubleAnimation; $wa.From = 0; $wa.To = -8; $wa.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(520))
+            $wa.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever; $wtf.BeginAnimation($P.TX, $wa)
+        } else { $wtf.BeginAnimation($P.TX, $null) }
+    }
+}
+function Set-LiveAccent($brush) {
+    # couleur vivante (Aurore) : contour + égaliseur
+    $U.Outline.Stroke = $brush
+    foreach ($q in 'Q1', 'Q2', 'Q3') { $U[$q].Fill = $brush }
+    foreach ($dot in $script:eqDots) { $dot.Fill = $brush }
+    if ($script:eqWave) { $script:eqWave.Stroke = $brush }
+}
+
+# ---------- Pochette : carrée, ronde, vinyle, cachée (+ anneau HUD) ----------
+$artMode = [string]$T.ArtStyle; if ($T.Look -eq 'hud' -and $artMode -ne 'hidden') { $artMode = 'round' }
+$script:artRot = $null; $script:artRing = $null
+if ($artMode -in 'round', 'vinyl') {
+    $U.MiniArt.CornerRadius = New-Object System.Windows.CornerRadius(9); $U.Art.CornerRadius = New-Object System.Windows.CornerRadius(32)
+}
+if ($artMode -eq 'vinyl') {
+    $U.MiniArt.BorderBrush = Br '#141414'; $U.MiniArt.BorderThickness = New-Object System.Windows.Thickness(2.5)
+    $U.Art.BorderBrush = Br '#141414'; $U.Art.BorderThickness = New-Object System.Windows.Thickness(7)
+    $script:artRot = New-Object System.Windows.Media.RotateTransform
+    foreach ($ae in $U.MiniArt, $U.Art) { $ae.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $ae.RenderTransform = $script:artRot }
+}
+if ($T.Look -eq 'hud') {
+    $script:artRing = New-Object System.Windows.Shapes.Ellipse; $script:artRing.Width = 24; $script:artRing.Height = 24
+    $script:artRing.Stroke = $accent; $script:artRing.StrokeThickness = 1.2; $script:artRing.StrokeDashArray = (Dash-Array 4 3)
+    $script:artRing.HorizontalAlignment = 'Left'; $script:artRing.VerticalAlignment = 'Center'; $script:artRing.Margin = New-Object System.Windows.Thickness(6, 0, 0, 0)
+    $script:artRing.IsHitTestVisible = $false; $script:artRing.Visibility = 'Collapsed'
+    $script:artRing.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $ringRot = New-Object System.Windows.Media.RotateTransform; $script:artRing.RenderTransform = $ringRot
+    $ra = New-Object System.Windows.Media.Animation.DoubleAnimation; $ra.From = 0; $ra.To = 360; $ra.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromSeconds(6)); $ra.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
+    $ringRot.BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $ra)
+    $null = $U.Small.Children.Add($script:artRing)
+}
+function Spin-Art([bool]$on) {
+    if (-not $script:artRot) { return }
+    $angP = [System.Windows.Media.RotateTransform]::AngleProperty
+    $cur0 = $script:artRot.Angle % 360; $script:artRot.BeginAnimation($angP, $null); $script:artRot.Angle = $cur0
+    if ($on) {
+        $sa = New-Object System.Windows.Media.Animation.DoubleAnimation; $sa.From = $cur0; $sa.To = $cur0 + 360; $sa.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromSeconds(5))
+        $sa.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever; $script:artRot.BeginAnimation($angP, $sa)
+    }
+}
+# couleur dominante d'une pochette (pour le contour Aurore)
+function Get-ArtColor($bmp) {
+    $tb2 = New-Object System.Windows.Media.Imaging.TransformedBitmap
+    $tb2.BeginInit(); $tb2.Source = $bmp; $tb2.Transform = New-Object System.Windows.Media.ScaleTransform((16.0 / $bmp.PixelWidth), (16.0 / $bmp.PixelHeight)); $tb2.EndInit()
+    $cv = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap
+    $cv.BeginInit(); $cv.Source = $tb2; $cv.DestinationFormat = [System.Windows.Media.PixelFormats]::Bgra32; $cv.EndInit()
+    $pw2 = $cv.PixelWidth; $ph2 = $cv.PixelHeight; $px = New-Object byte[] ($pw2 * $ph2 * 4); $cv.CopyPixels($px, $pw2 * 4, 0)
+    $sr = 0.0; $sg = 0.0; $sb = 0.0; $sw = 0.0
+    for ($ix = 0; $ix -lt $px.Length; $ix += 4) {
+        $cb = [double]$px[$ix]; $cg = [double]$px[$ix + 1]; $cr = [double]$px[$ix + 2]
+        $mx = [math]::Max($cr, [math]::Max($cg, $cb)); $mn = [math]::Min($cr, [math]::Min($cg, $cb))
+        $wt = [math]::Pow(($mx - $mn) + 6, 2) * ($mx / 255 + 0.15)   # les couleurs vives comptent plus
+        $sr += $cr * $wt; $sg += $cg * $wt; $sb += $cb * $wt; $sw += $wt
+    }
+    if ($sw -le 0) { return $null }
+    $sr /= $sw; $sg /= $sw; $sb /= $sw
+    $top = [math]::Max(1, [math]::Max($sr, [math]::Max($sg, $sb))); $k = 235 / $top   # éclaircit pour que le liseré se voie
+    [System.Windows.Media.Color]::FromRgb([byte][math]::Min(255, $sr * $k), [byte][math]::Min(255, $sg * $k), [byte][math]::Min(255, $sb * $k))
+}
 $U.TimerSmall.Foreground = $accent; $U.TimerBig.Foreground = $accent; $U.Note.Foreground = $accent
 $U.L1.Foreground = $textBr; $U.L2.Foreground = $subBr
 foreach ($b in 'BPrev', 'BPlay', 'BNext') { $U[$b].Foreground = $textBr }
@@ -465,9 +612,19 @@ $U.Input.SelectionBrush = $accent
 
 # Yeux (sclère, pupille, reflet, paupières)
 if ($T.Avatar -notin 'eyes', 'cat') { $T.Avatar = 'eyes' }
-if ($T.Avatar -eq 'cat') { $T.EyeWidth = '11'; $T.EyeHeight = '9'; $T.EyeGap = '10' }
 $script:ears = @(); $script:whiskerRot = @()
 $EW = N 'EyeWidth'; $EH = N 'EyeHeight'; $EG = N 'EyeGap'; $detailed = ($T.EyeStyle -ne 'simple')
+$CatStyle = if ($T.CatStyle -in 'kawaii', 'endormi', 'tigre', 'siamois') { $T.CatStyle } else { 'noir' }
+if ($T.Avatar -eq 'cat') {
+    # yeux du chat (taille fixe selon le style)
+    $catSz = switch ($CatStyle) { 'kawaii' { @(10, 10, 10) } 'endormi' { @(11, 8, 10) } default { @(11, 9, 10) } }
+    $EW = $catSz[0] * $UiScale; $EH = $catSz[1] * $UiScale; $EG = $catSz[2] * $UiScale
+}
+# Dessin des yeux : classic, zen (arcs endormis), kawaii (grands yeux brillants), hud (anneaux)
+$Look = if ($T.Look -in 'zen', 'kawaii', 'hud') { $T.Look } else { 'classic' }
+if ($T.Avatar -eq 'cat') { $Look = switch ($CatStyle) { 'kawaii' { 'kawaii' } 'endormi' { 'zen' } default { 'classic' } } }
+if ($Look -eq 'kawaii') { $detailed = $true } elseif ($Look -in 'zen', 'hud') { $detailed = $false }
+$script:kawaiiEyes = @()
 $ECX = 24
 $U.EyesHost.Width = 48; $U.EyesHost.Height = $CH
 $eyeBr = Br $T.Eyes; $pupilBr = Br $T.Pupil; $lidBr = Br $T.Background
@@ -482,15 +639,31 @@ foreach ($side in @(@('L', -1), @('R', 1))) {
     $g = New-Object System.Windows.Controls.Grid
     $g.Width = $EW; $g.Height = $EH
     $rad = [math]::Min($EW, $EH) / 2 * (N 'EyeRoundness')
-    if ($T.Avatar -eq 'cat') {
+    if ($T.Avatar -eq 'cat' -and $Look -eq 'classic') {
         # yeux en amande
         $g.Clip = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0 {1} Q{2} {3} {0} {1} Q{2} {4} 0 {1} Z', $EW, ($EH / 2), ($EW / 2), (-$EH * 0.45), ($EH * 1.45)))
+    } elseif ($Look -in 'zen', 'hud') { $g.Clip = New-Object System.Windows.Media.RectangleGeometry((New-Object System.Windows.Rect(0, 0, $EW, $EH)))
     } else { $g.Clip = New-Object System.Windows.Media.RectangleGeometry((New-Object System.Windows.Rect(0, 0, $EW, $EH)), $rad, $rad) }
     $g.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $g.RenderTransform = $blinkScale
-    $sclera = New-Object System.Windows.Controls.Border; $sclera.Background = $eyeBr
-    $null = $g.Children.Add($sclera)
+    $sclera = New-Object System.Windows.Controls.Border
+    $lineW = [math]::Max(1.6, [math]::Min($EW, $EH) * 0.24)
+    if ($Look -eq 'zen') {
+        # yeux fermés en arc, comme endormi
+        $arcEye = New-Object System.Windows.Shapes.Path; $arcEye.Stroke = $eyeBr; $arcEye.StrokeThickness = $lineW
+        $arcEye.StrokeStartLineCap = 'Round'; $arcEye.StrokeEndLineCap = 'Round'
+        $arcEye.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M{0},{1} Q{2},{3} {4},{1}', ($lineW / 2 + 0.3), ($EH * 0.36), ($EW / 2), ($EH * 1.12), ($EW - $lineW / 2 - 0.3)))
+        $null = $g.Children.Add($arcEye)
+    } elseif ($Look -eq 'hud') {
+        # anneau + point central
+        $ringD = [math]::Min($EW, $EH)
+        $ring = New-Object System.Windows.Shapes.Ellipse; $ring.Width = $ringD; $ring.Height = $ringD; $ring.Stroke = $eyeBr; $ring.StrokeThickness = 1.2
+        $dotD = [math]::Max(2, $ringD * 0.42)
+        $core = New-Object System.Windows.Shapes.Ellipse; $core.Width = $dotD; $core.Height = $dotD; $core.Fill = $eyeBr
+        foreach ($hudEl in $ring, $core) { $hudEl.HorizontalAlignment = 'Center'; $hudEl.VerticalAlignment = 'Center'; $null = $g.Children.Add($hudEl) }
+    } else { $sclera.Background = $eyeBr; $null = $g.Children.Add($sclera) }
     if ($detailed) {
-        if ($T.Avatar -eq 'cat') { $pw = [math]::Max(1.8, $EW * 0.24); $ph = $EH * 0.9 }   # pupille fendue de chat
+        if ($T.Avatar -eq 'cat' -and $Look -eq 'classic') { $pw = [math]::Max(1.8, $EW * 0.24); $ph = $EH * 0.9 }   # pupille fendue de chat
+        elseif ($Look -eq 'kawaii') { $pw = [math]::Round($EW * 0.8, 1); $ph = [math]::Min($EH * 0.82, $pw * 1.25) }
         else { $pw = [math]::Round($EW * 0.66, 1); $ph = [math]::Min($EH * 0.66, $pw * 1.2) }
         $iris = New-Object System.Windows.Controls.Grid
         $iris.Width = $pw; $iris.Height = $ph; $iris.HorizontalAlignment = 'Center'; $iris.VerticalAlignment = 'Center'
@@ -501,7 +674,21 @@ foreach ($side in @(@('L', -1), @('R', 1))) {
         $hl.Width = [math]::Max(1.4, [math]::Min($pw, $ph) * 0.42); $hl.Height = $hl.Width
         $hl.HorizontalAlignment = 'Right'; $hl.VerticalAlignment = 'Top'; $hl.Margin = New-Object System.Windows.Thickness(0, ($ph * 0.08), ($pw * 0.08), 0)
         $null = $iris.Children.Add($pup); $null = $iris.Children.Add($hl)
+        if ($Look -eq 'kawaii') {
+            # second petit reflet, en bas à gauche
+            $hl2 = New-Object System.Windows.Shapes.Ellipse; $hl2.Fill = $eyeBr; $hl2.Width = [math]::Max(1, $hl.Width * 0.5); $hl2.Height = $hl2.Width
+            $hl2.HorizontalAlignment = 'Left'; $hl2.VerticalAlignment = 'Bottom'; $hl2.Margin = New-Object System.Windows.Thickness(($pw * 0.18), 0, 0, ($ph * 0.16))
+            $null = $iris.Children.Add($hl2)
+        }
         $null = $g.Children.Add($iris)
+    }
+    if ($Look -eq 'kawaii') {
+        # yeux fermés de plaisir (^ ^), affichés quand Nyx est content
+        $joy = New-Object System.Windows.Shapes.Path; $joy.Stroke = $eyeBr; $joy.StrokeThickness = $lineW; $joy.Visibility = 'Collapsed'
+        $joy.StrokeStartLineCap = 'Round'; $joy.StrokeEndLineCap = 'Round'
+        $joy.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M{0},{1} Q{2},{3} {4},{1}', ($lineW / 2 + 0.3), ($EH * 0.7), ($EW / 2), ($EH * -0.08), ($EW - $lineW / 2 - 0.3)))
+        $null = $g.Children.Add($joy)
+        $script:kawaiiEyes += , @{ Sc = $sclera; Ir = $iris; Joy = $joy }
     }
     $top = New-Object System.Windows.Controls.Border; $top.Background = $lidBr
     $top.Width = $EW * 2.2; $top.Height = $EH; $top.VerticalAlignment = 'Top'; $top.HorizontalAlignment = 'Center'
@@ -525,6 +712,48 @@ $moodFx.FontSize = 10; $moodFx.FontWeight = 'SemiBold'; $moodFx.Foreground = $ey
 $fxMove = New-Object System.Windows.Media.TranslateTransform; $moodFx.RenderTransform = $fxMove
 [System.Windows.Controls.Canvas]::SetLeft($moodFx, $ECX + $EG + $EW / 2 + 1); [System.Windows.Controls.Canvas]::SetTop($moodFx, $CH / 2 - $EH / 2 - 7)
 $null = $U.EyesInner.Children.Add($moodFx)
+if ($T.Mouth -in 'cat', 'smile') {
+    # bouche : « :3 » de chat ou petit sourire
+    $mouth = New-Object System.Windows.Shapes.Path; $mouth.Stroke = Br $T.Text 0.7; $mouth.StrokeThickness = 1; $mouth.StrokeStartLineCap = 'Round'; $mouth.StrokeEndLineCap = 'Round'; $mouth.StrokeLineJoin = 'Round'
+    $mouth.Data = [System.Windows.Media.Geometry]::Parse($(if ($T.Mouth -eq 'cat') { 'M-4,0 Q-2,2.6 0,0 Q2,2.6 4,0' } else { 'M-3,0 Q0,2.6 3,0' }))
+    $my = $CH / 2 + $EH / 2 + $(if ($T.Avatar -eq 'cat') { 3.6 } else { 2.2 })
+    [System.Windows.Controls.Canvas]::SetLeft($mouth, $ECX); [System.Windows.Controls.Canvas]::SetTop($mouth, $my)
+    $null = $U.EyesInner.Children.Add($mouth)
+}
+if ($Look -eq 'kawaii') {
+    foreach ($sd in -1, 1) {
+        $blush = New-Object System.Windows.Shapes.Ellipse; $blush.Width = [math]::Max(4, $EW * 0.6); $blush.Height = [math]::Max(2, $EW * 0.28)
+        $blush.Fill = Br '#FF8FB8' 0.55; $blush.IsHitTestVisible = $false
+        [System.Windows.Controls.Canvas]::SetLeft($blush, $ECX + $sd * ($EG + $EW * 0.55) - $blush.Width / 2); [System.Windows.Controls.Canvas]::SetTop($blush, $CH / 2 + $EH / 2 - $blush.Height * 0.4)
+        $null = $U.EyesInner.Children.Add($blush)
+    }
+}
+
+# Heure affichée au repos (option)
+$U.Clock = New-Object System.Windows.Controls.TextBlock; $U.Clock.FontSize = 13; $U.Clock.FontWeight = 'SemiBold'; $U.Clock.Foreground = $textBr
+$U.Clock.VerticalAlignment = 'Center'; $U.Clock.Opacity = 0; $U.Clock.IsHitTestVisible = $false
+if ($T.IdleShow -eq 'both') { $U.Clock.HorizontalAlignment = 'Right'; $U.Clock.Margin = New-Object System.Windows.Thickness(0, 0, 14, 0) } else { $U.Clock.HorizontalAlignment = 'Center' }
+$null = $U.Small.Children.Add($U.Clock)
+
+# Contour de la capsule (fin, lumineux, Aurore, pointillés HUD)
+function Is-LightColor($hex) { try { $lc = Col $hex; (0.299 * $lc.R + 0.587 * $lc.G + 0.114 * $lc.B) -gt 150 } catch { $false } }
+$U.Outline = New-Object System.Windows.Shapes.Rectangle; $U.Outline.IsHitTestVisible = $false
+$outlineMode = if ($Look -eq 'hud') { 'hud' } else { [string]$T.Outline }
+switch ($outlineMode) {
+    'thin' { $U.Outline.Stroke = $(if (Is-LightColor $T.Background) { Br '#000000' 0.16 } else { Br '#FFFFFF' 0.28 }); $U.Outline.StrokeThickness = 1 }
+    'glow' {
+        $U.Outline.Stroke = $eyeBr; $U.Outline.StrokeThickness = 1.6
+        $glowFx = New-Object System.Windows.Media.Effects.DropShadowEffect; $glowFx.ShadowDepth = 0; $glowFx.BlurRadius = 9; $glowFx.Opacity = 0.9; $glowFx.Color = Col $T.Eyes
+        $U.Outline.Effect = $glowFx
+    }
+    'aurore' { $U.Outline.Stroke = Br $T.Accent 0.95; $U.Outline.StrokeThickness = 1.8 }
+    'hud' { $U.Outline.Stroke = Br $T.Accent 0.85; $U.Outline.StrokeThickness = 1.1; $U.Outline.StrokeDashArray = (Dash-Array 3 2) }
+    default { $U.Outline.Visibility = 'Collapsed' }
+}
+$null = $U.Inner.Children.Add($U.Outline)
+# Barre du mode focus (trait noir épais), posée au-dessus du verre
+$U.FocusFill = New-Object System.Windows.Controls.Border; $U.FocusFill.Background = Br '#000000'; $U.FocusFill.Opacity = 0; $U.FocusFill.IsHitTestVisible = $false
+$U.Inner.Children.Insert(4, $U.FocusFill)
 
 $moodScale = New-Object System.Windows.Media.ScaleTransform(1, 1, $ECX, ($CH / 2))
 $eyesLook = New-Object System.Windows.Media.TranslateTransform
@@ -567,12 +796,37 @@ $orb = $null; $orbScale = $null
 switch ($Avatar) {
     'cat' {
         # Visage : petit nez rose + moustaches (les yeux en amande sont faits plus haut)
-        $pink = Br '#FF9AB8'
+        $catCol = switch ($CatStyle) {
+            'tigre'   { @{ Nose = '#E58A6B'; Wh = '#FFE3C2'; In = '#FFB98A'; Tip = $null } }
+            'siamois' { @{ Nose = '#8A6A5A'; Wh = '#FFFFFF'; In = '#E7B9A8'; Tip = $null } }
+            'kawaii'  { @{ Nose = '#FF8FB8'; Wh = '#FFFFFF'; In = '#FFB3CF'; Tip = $null } }
+            default   { @{ Nose = '#FF9AB8'; Wh = '#FFFFFF'; In = '#FF9AB8'; Tip = $null } }
+        }
+        $catCol.Ear = if ([string]$T.CatColor -match '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$') { $T.CatColor } else { $null }
+        $markOk = [string]$T.CatMark -match '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$'
+        $markHex = if ($markOk) { $T.CatMark } else { '#C9731F' }
+        if ($CatStyle -eq 'siamois') { $catCol.Tip = $markHex }
+        if ($CatStyle -eq 'siamois') {
+            # une tache de couleur autour de l'œil gauche (derrière l'œil)
+            $patch = New-Object System.Windows.Shapes.Ellipse; $patch.Width = $EW + 9; $patch.Height = $EH + 8; $patch.Fill = Br $markHex 0.9; $patch.IsHitTestVisible = $false
+            $patch.RenderTransform = New-Object System.Windows.Media.RotateTransform(-12, ($patch.Width / 2), ($patch.Height / 2))
+            [System.Windows.Controls.Canvas]::SetLeft($patch, $ECX - $EG - $patch.Width / 2); [System.Windows.Controls.Canvas]::SetTop($patch, $CH / 2 - $patch.Height / 2)
+            $U.EyesInner.Children.Insert(0, $patch)
+        }
+        $pink = Br $catCol.Nose
+        if ($CatStyle -eq 'tigre') {
+            # rayures sur le front
+            foreach ($sx in -4.5, 0, 4.5) {
+                $st = New-Object System.Windows.Shapes.Line; $st.X1 = $ECX + $sx; $st.X2 = $ECX + $sx; $st.Y1 = 2; $st.Y2 = $(if ($sx -eq 0) { 7.5 } else { 6 })
+                $st.Stroke = Br $markHex; $st.StrokeThickness = 1.8; $st.StrokeStartLineCap = 'Round'; $st.StrokeEndLineCap = 'Round'
+                $null = $U.EyesInner.Children.Add($st)
+            }
+        }
         $nose = New-Object System.Windows.Shapes.Path; $nose.Data = [System.Windows.Media.Geometry]::Parse('M -2.4,0 L 2.4,0 L 0,2.8 Z')
         $nose.Fill = $pink; $nose.Stroke = $pink; $nose.StrokeThickness = 0.8; $nose.StrokeLineJoin = 'Round'
         [System.Windows.Controls.Canvas]::SetLeft($nose, $ECX); [System.Windows.Controls.Canvas]::SetTop($nose, $CH / 2 + $EH / 2 + 0.5)
         $null = $U.EyesInner.Children.Add($nose)
-        $wbr = Br '#FFFFFF' 0.5
+        $wbr = Br $catCol.Wh 0.55
         foreach ($sd in -1, 1) {
             $wc = New-Object System.Windows.Controls.Canvas
             $x0 = $ECX + $sd * ($EG + $EW / 2 + 1.5); $y0 = $CH / 2 + $EH / 2
@@ -586,13 +840,19 @@ switch ($Avatar) {
             $script:whiskerRot += , $wr
         }
         # Oreilles posées sur la capsule (style A)
-        $earBr = if ($glassMode -ge 2) { Br $T.Background ([math]::Min(1, $bgOp + 0.5)) } else { $U.Pill.Background }
+        $earBr = if ($catCol.Ear) { Br $catCol.Ear } elseif ($glassMode -ge 2) { Br $T.Background ([math]::Min(1, $bgOp + 0.5)) } else { $U.Pill.Background }
+        $earShape = switch ($CatStyle) { 'kawaii' { @('M0,14 Q0,1 8,1.5 Q16,1 16,14 Z', 'M3.5,13 Q3.5,5 8,5 Q12.5,5 12.5,13 Z') } 'endormi' { @('M0,14 Q3,5 12,6 Q16,7 15.5,10.5 Q9,9.5 3,14 Z', '') } default { @('M0,14 Q-1,-2 9,1 Q14,4 16,14 Z', 'M3.5,13 Q3,3.5 9,4.8 Q12,7 13,13 Z') } }
         foreach ($sd in -1, 1) {
+            if ($T.CatEars -eq '0' -or -not $float) { break }   # sans oreilles, ou capsule collée en haut
             $c = New-Object System.Windows.Controls.Canvas; $c.Width = 16; $c.Height = 14
-            $o = New-Object System.Windows.Shapes.Path; $o.Data = [System.Windows.Media.Geometry]::Parse('M0,14 Q-1,-2 9,1 Q14,4 16,14 Z')
-            $o.Fill = $earBr; $o.Stroke = Br '#FFFFFF' 0.22; $o.StrokeThickness = 0.8
-            $i = New-Object System.Windows.Shapes.Path; $i.Data = [System.Windows.Media.Geometry]::Parse('M3.5,13 Q3,3.5 9,4.8 Q12,7 13,13 Z'); $i.Fill = Br '#FF9AB8' 0.75
-            $null = $c.Children.Add($o); $null = $c.Children.Add($i)
+            $o = New-Object System.Windows.Shapes.Path; $o.Data = [System.Windows.Media.Geometry]::Parse($earShape[0])
+            $o.Fill = $earBr; $o.Stroke = Br '#FFFFFF' $(if ($catCol.Ear) { 0.12 } else { 0.22 }); $o.StrokeThickness = 0.8
+            $null = $c.Children.Add($o)
+            if ($catCol.Tip) {
+                $tp = New-Object System.Windows.Shapes.Path; $tp.Data = [System.Windows.Media.Geometry]::Parse('M0.6,6 Q0,-1 9,1 Q12.5,3 14,6.5 Z'); $tp.Fill = Br $catCol.Tip
+                $null = $c.Children.Add($tp)
+            }
+            if ($earShape[1]) { $i = New-Object System.Windows.Shapes.Path; $i.Data = [System.Windows.Media.Geometry]::Parse($earShape[1]); $i.Fill = Br $catCol.In 0.8; $null = $c.Children.Add($i) }
             $mir = New-Object System.Windows.Media.ScaleTransform((-$sd), 1, 8, 14)
             $rot = New-Object System.Windows.Media.RotateTransform(0, 8, 14)
             $esc = New-Object System.Windows.Media.ScaleTransform(1, 1, 8, 14)
@@ -612,7 +872,7 @@ switch ($Avatar) {
             }
             $earTimer.Interval = [TimeSpan]::FromMilliseconds($rnd.Next(2500, 7000))
         })
-        $script:earTimer = $earTimer
+        if ($script:ears.Count) { $script:earTimer = $earTimer }
     }
     'robot' {
         $bar = New-Object System.Windows.Shapes.Rectangle; $bar.Width = $EG * 1.6; $bar.Height = 1.6; $bar.Fill = $accent; $bar.RadiusX = 0.8; $bar.RadiusY = 0.8
@@ -651,7 +911,7 @@ $S = @{
     hover = $false; typing = $false; peekUntil = [datetime]::MinValue
     reply = $null; replyUntil = [datetime]::MinValue
     title = ''; artist = ''; status = 'None'; art = $null; lastKey = $null; musicTick = 0
-    mood = ''; prevCalm = 'normal'; yawnUntil = [datetime]::MinValue; introUntil = (Get-Date).AddSeconds(1.4); nyDone = 0; notesUntil = [datetime]::MinValue; notesShown = $false; replyMood = 'normal'; lastActive = (Get-Date); layoutKey = ''; eqOn = $null; first = $true
+    mood = ''; pKey = ''; pBase = 0; pAt = [datetime]::UtcNow; lastTl = $null; pWasPlaying = $false; prevCalm = 'normal'; yawnUntil = [datetime]::MinValue; introUntil = (Get-Date).AddSeconds(1.4); nyDone = 0; notesUntil = [datetime]::MinValue; notesShown = $false; replyMood = 'normal'; lastActive = (Get-Date); layoutKey = ''; eqOn = $null; first = $true
 }
 $timers = New-Object System.Collections.ArrayList
 $reminders = New-Object System.Collections.ArrayList
@@ -732,7 +992,6 @@ $musicWorker = {
                     }
                 }
                 if (-not $t) { $st = 'None'; $lastKey = '' }
-                if ($sess) { try { $tl = $sess.GetTimelineProperties(); $Shared.posMs = $tl.Position.TotalMilliseconds; $Shared.durMs = ($tl.EndTime - $tl.StartTime).TotalMilliseconds; $Shared.tlAt = $tl.LastUpdatedTime.UtcDateTime } catch { $Shared.durMs = 0 } } else { $Shared.durMs = 0 }
                 $Shared.title = $t; $Shared.artist = $a; $Shared.status = $st
             }
             $n--
@@ -759,8 +1018,10 @@ function Poll-Music {
                 $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.DecodePixelWidth = 128; $bmp.StreamSource = $ms; $bmp.EndInit(); $bmp.Freeze()
                 $ib = New-Object System.Windows.Media.ImageBrush $bmp; $ib.Stretch = 'UniformToFill'; $ib.Freeze()
                 $S.art = $ib
+                if ($T.Outline -eq 'aurore' -and $T.Look -ne 'hud') { $ac = Get-ArtColor $bmp; if ($ac) { $acb = New-Object System.Windows.Media.SolidColorBrush $ac; $acb.Freeze(); Set-LiveAccent $acb } }
             } catch { Log "Pochette : $_" }
         }
+        if (-not $S.art -and $T.Outline -eq 'aurore' -and $T.Look -ne 'hud') { Set-LiveAccent $accent }
         $U.Art.Background = $S.art; $U.MiniArt.Background = $S.art
     }
     $S.title = $Shared.title; $S.artist = $Shared.artist; $S.status = $Shared.status
@@ -770,8 +1031,10 @@ function Media-Cmd($what) { $Shared.cmd = $what }
 
 # ------------------------- Cerveau -------------------------
 function Play-Sound {
+    if ($T.AlertSound -eq 'none') { return }
     $wav = Join-Path $dataDir 'alarm.wav'
-    if (Test-Path $wav) { (New-Object System.Media.SoundPlayer $wav).Play() } else { [System.Media.SystemSounds]::Exclamation.Play() }
+    if (Test-Path $wav) { (New-Object System.Media.SoundPlayer $wav).Play(); return }
+    switch ($T.AlertSound) { 'doux' { [System.Media.SystemSounds]::Asterisk.Play() } 'grave' { [System.Media.SystemSounds]::Hand.Play() } 'question' { [System.Media.SystemSounds]::Question.Play() } default { [System.Media.SystemSounds]::Exclamation.Play() } }
 }
 function Reply($l1, $l2, $sec = 5, $mood = 'normal') {
     $S.reply = @($l1, $l2); $S.replyUntil = (Get-Date).AddSeconds($sec); $S.replyMood = $mood
@@ -897,15 +1160,27 @@ function Handle-Say([string]$raw) {
         if ($S.chronoStart) { $el = ((Get-Date) - $S.chronoStart).TotalSeconds; $S.chronoStart = $null; Reply 'Chrono arrêté' (Fmt-Chrono $el) 10 'happy' } else { Reply 'Pas de chrono' 'Tape « chrono » pour en lancer un' 4 'normal' }; return }
     if ($raw -match '^(fin du |stop |arr[eê]te le |quitte le )(mode )?focus') { $S.focusUntil = [datetime]::MinValue; Reply 'Focus terminé' 'Bravo pour la concentration !' 5 'happy'; return }
     if ($raw -match '^(?:mode\s+)?focus\s*(.*)$') {
-        $d = Parse-Dur (Words-ToDigits $Matches[1]); $sec = if ($d[0] -gt 0) { $d[0] } else { 25 * 60 }
-        $S.focusUntil = (Get-Date).AddSeconds($sec); Reply 'Mode focus' "Je me fais discret jusqu'à $($S.focusUntil.ToString('HH:mm'))" 4 'think'; return }
+        $d = Parse-Dur (Words-ToDigits $Matches[1])
+        if ($d[0] -gt 0) { $S.focusUntil = (Get-Date).AddSeconds($d[0]); Reply 'Mode focus' "Je me fais discret jusqu'à $($S.focusUntil.ToString('HH:mm'))" 4 'think' }
+        else { $S.focusUntil = [datetime]::MaxValue; Reply 'Mode focus' 'Je reste discret jusqu''à ce que tu dises « fin du focus »' 4 'think' }
+        return }
     if ($raw -match '^(presse-?papiers?|mes copies|copies?|historique des copies|clipboard)\s*\??$') { Show-Clip; return }
     if ($raw -match '^(?:re)?copie\s*(\d+)$') { $k = [int]$Matches[1]; if ($k -ge 1 -and $k -le $clipItems.Count) { $txt = $clipItems[$k - 1]; try { [System.Windows.Clipboard]::SetText($txt); Reply 'Copié !' (Short $txt 60) 4 'happy' } catch { Reply 'Oups' 'Le presse-papiers est occupé, réessaie' 4 'confused' } } else { Reply 'Hmm…' "Pas de copie n°$k" 4 'confused' }; return }
-    if ($raw -match '^(jeux|jouer|on joue|joue avec moi|mini-?jeux)\s*\??$') { Show-Games 'morpion'; return }
+    if ($raw -match '^(jeux|jouer|on joue|joue avec moi|mini-?jeux|liste des jeux)\s*\??$') { Show-Games 'accueil'; return }
     if ($raw -match '^(morpion|tic-?tac-?toe)') { if ($raw -match '2|deux') { $GS.tttMode = '2j' } else { $GS.tttMode = 'nyx' }; Show-Games 'morpion'; return }
     if ($raw -match '^(chifoumi|pierre[- ]feuille[- ]ciseaux?|shifumi)') { Show-Games 'chifoumi'; return }
     if ($raw -match '^(devine (le|un) nombre|nombre myst[eè]re|juste prix)') { Show-Games 'devine'; return }
     if ($raw -match '^(r[ée]flexe|test de r[ée]flexe)') { Show-Games 'reflexe'; return }
+    $two = $raw -match '(à|a) (2|deux)|2 joueurs|deux joueurs|entre amis'
+    if ($raw -match '^(d[ée]mineur|minesweeper)') { Show-Games 'demineur'; return }
+    if ($raw -match '^2048') { Show-Games '2048'; return }
+    if ($raw -match '^(le )?pendu') { $GS.modes.pendu = $(if ($two) { '2j' } else { 'nyx' }); Show-Games 'pendu'; return }
+    if ($raw -match '^(la )?bataille navale') { $GS.modes.naval = $(if ($two) { '2j' } else { 'nyx' }); Show-Games 'naval'; return }
+    if ($raw -match '^(un )?pong') { $GS.modes.pong = $(if ($two) { '2j' } else { 'nyx' }); Show-Games 'pong'; return }
+    if ($raw -match '^(un )?puissance ?4|^puissance quatre') { $GS.modes.p4 = $(if ($two) { '2j' } else { 'nyx' }); Show-Games 'p4'; return }
+    if ($raw -match '^(un )?(snake|serpent)') { Show-Games 'snake'; return }
+    if ($raw -match '^(un )?tetris') { Show-Games 'tetris'; return }
+    if ($raw -match '^(un )?(runner|course|jeu de saut)') { Show-Games 'runner'; return }
     if ($raw -match '^(?:liste de )?courses?\s*:\s*(.+)$') { $n = Add-Courses $Matches[1]; Reply 'Ajouté aux courses' "$n article(s) · $($courses.Count) dans la liste" 4 'happy'; if ($script:coursesWin) { Render-Courses }; return }
     if ($raw -match '^(?:ma |la )?(?:liste de )?courses?\s*\??$') { Show-Courses; return }
     if ($raw -match '^(vide|efface) (la liste de |les |mes )?courses') { $courses.Clear(); Save-Courses; Reply 'Liste de courses vidée' '' 3 'normal'; return }
@@ -1166,6 +1441,8 @@ try { if (Test-Path $eventsFile) { foreach ($e in @(Get-Content $eventsFile -Raw
 try { if (Test-Path $memFile) { $m = Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json; if ($m.lastGreet) { $memory.lastGreet = [string]$m.lastGreet }; if ($m.reflexBest) { $memory.reflexBest = [int]$m.reflexBest }; if ($null -ne $m.posX) { $memory.posX = [double]$m.posX; $memory.posY = [double]$m.posY } } } catch {}
 function Save-Notes { [System.IO.File]::WriteAllText($notesFile, (ConvertTo-Json -InputObject @($notes) -Depth 3), $utf8) }
 function Save-Events { $data = @($events | Sort-Object Date | ForEach-Object { @{ Label = $_.Label; Date = $_.Date.ToString('yyyy-MM-dd') } }); [System.IO.File]::WriteAllText($eventsFile, (ConvertTo-Json -InputObject $data -Depth 3), $utf8) }
+$memory.best = @{}
+try { if (Test-Path $memFile) { $mbj = (Get-Content $memFile -Raw -Encoding UTF8 | ConvertFrom-Json).best; if ($mbj) { foreach ($pp in $mbj.PSObject.Properties) { $memory.best[$pp.Name] = $pp.Value } } } } catch {}
 function Save-Memory { [System.IO.File]::WriteAllText($memFile, (ConvertTo-Json -InputObject $memory), $utf8) }
 function Get-NoteById($id) { foreach ($n in $notes) { if ($n.Id -eq $id) { return $n } }; $null }
 
@@ -1532,7 +1809,7 @@ if ($Season) {
         $script:acc = [Windows.Markup.XamlReader]::Parse($AccXaml[$Season]); $script:accOff = $AccOffsets[$Season]
         $null = $U.Ears.Children.Add($script:acc)
         # le chat range ses oreilles quand il porte une déco
-        foreach ($e in $script:ears) { $e.El.Visibility = 'Collapsed' }
+        if ($T.CatEars -eq 'season') { foreach ($e in $script:ears) { $e.El.Visibility = 'Collapsed' } }
         if ($Season -eq 'bonnet') {
             $fr0 = @(@(-0.1, 6, 1.3, 0), @(1.12, 2, 1.1, 1.1), @(1.02, 10, 0.9, 2.0), @(0.02, -2, 0.9, 1.6), @(0.55, -4, 0.8, 2.6))
             foreach ($f in $fr0) {
@@ -1602,13 +1879,14 @@ function Set-Shades([bool]$show) {
 
 # Positionne oreilles, déco et flocons sur le haut de la capsule
 function Place-TopDecor {
+    # calque centré sur la capsule : 0 = milieu de la capsule
     $w = $U.Pill.ActualWidth
+    $earD = [math]::Max(24 * $UiScale, $EG + $EW / 2 + 6)   # oreilles au-dessus des yeux, de part et d'autre du bonnet
     foreach ($e in $script:ears) {
-        $cx = if ($e.Sd -lt 0) { [math]::Max(14, $w * 0.2) } else { $w - [math]::Max(14, $w * 0.2) }
-        [System.Windows.Controls.Canvas]::SetLeft($e.El, $cx - 8); [System.Windows.Controls.Canvas]::SetTop($e.El, $PT - 8)
+        [System.Windows.Controls.Canvas]::SetLeft($e.El, $e.Sd * $earD - 8); [System.Windows.Controls.Canvas]::SetTop($e.El, $PT - 13)   # posées sur le bord, sans dépasser dans le verre
     }
-    if ($script:acc) { [System.Windows.Controls.Canvas]::SetLeft($script:acc, $w / 2 + $script:accOff[0]); [System.Windows.Controls.Canvas]::SetTop($script:acc, $PT + $script:accOff[1]) }
-    foreach ($f in $script:snow) { [System.Windows.Controls.Canvas]::SetLeft($f.El, $w * $f.F); [System.Windows.Controls.Canvas]::SetTop($f.El, $PT - 20 + $f.Y) }
+    if ($script:acc) { [System.Windows.Controls.Canvas]::SetLeft($script:acc, $script:accOff[0]); [System.Windows.Controls.Canvas]::SetTop($script:acc, $PT + $script:accOff[1]) }
+    foreach ($f in $script:snow) { [System.Windows.Controls.Canvas]::SetLeft($f.El, $w * ($f.F - 0.5)); [System.Windows.Controls.Canvas]::SetTop($f.El, $PT - 20 + $f.Y) }
 }
 $U.Pill.Add_SizeChanged({ Place-TopDecor })
 
@@ -1624,6 +1902,221 @@ function Stretch-Wake {
     $b = New-Object System.Windows.Media.Animation.DoubleAnimation; $b.To = 0.6; $b.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(260)); $b.AutoReverse = $true; $b.EasingFunction = $easeSine
     $stretch.BeginAnimation($P.SX, $a); $stretch.BeginAnimation($P.SY, $b)
 }
+# Capsule « traversable » : un clic rapide passe à travers (onglets, barres de titre…),
+# Nyx ne devient cliquable qu'après un court survol (ou tout de suite avec Ctrl).
+$S.passThru = $false; $S.overSince = $null; $S.ghost = $false
+function Set-PassThru([bool]$on) {
+    if ($on -eq $S.passThru -or $script:hwnd -eq [IntPtr]::Zero) { return }
+    $ex = [NyxWin]::GetWindowLong($script:hwnd, -20)
+    $ex = if ($on) { $ex -bor 0x20 } else { $ex -band (-bnot 0x20) }
+    [void][NyxWin]::SetWindowLong($script:hwnd, -20, $ex)
+    $S.passThru = $on
+    if ($on) { $S.hover = $false }
+}
+function Screen-Rect($el, [double]$d, [double]$pad = 0) {
+    $o = $el.TranslatePoint((New-Object System.Windows.Point(0, 0)), $win)
+    New-Object System.Drawing.RectangleF((($win.Left + $o.X - $pad) * $d), (($win.Top + $o.Y - $pad) * $d), (($el.ActualWidth + 2 * $pad) * $d), (($el.ActualHeight + 2 * $pad) * $d))
+}
+# Barre « encoche » collée au bord haut de l'écran (mode focus et mode jeu)
+$script:barOn = $false; $script:barWin = $null; $script:barSlide = $null
+# Visage dans la barre (yeux simples, ou version chat)
+function Bar-CatMode($cfg) {
+    if ($cfg.Avatar -ne 'cat') { return '' }
+    $m = [string]$cfg.BarCat
+    if ($m -notin 'almond', 'nose', 'face', 'kawaii', 'tigre', 'siamois') {
+        $m = switch ([string]$cfg.CatStyle) { 'kawaii' { 'kawaii' } 'tigre' { 'tigre' } 'siamois' { 'siamois' } default { 'face' } }
+    }
+    $m
+}
+function Bar-Size($cfg, [double]$zs) {
+    $withClock = $cfg.BarClock -eq '1'; $withEyes = $cfg.BarEyes -in 'peek', 'always'
+    $cm = if ($withEyes) { Bar-CatMode $cfg } else { '' }
+    $hh = if ($withClock) { 17 } elseif ($cm -eq 'almond') { 14 } elseif ($cm) { 16 } else { 12 }
+    $extra = if ($withClock -and $withEyes) { $(if ($cm) { 36 } else { 24 }) } else { 0 }
+    @(($hh * $zs), ($extra * $zs), $cm)
+}
+function Add-BarFace($cvx, $cfg, [double]$cx, [double]$bh, [double]$zs, $blink) {
+    $cm = Bar-CatMode $cfg
+    $markHx = if ([string]$cfg.CatMark -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatMark } else { '#C9731F' }
+    if (-not $cm) {
+        # petits yeux simples
+        $bew = 3.4 * $zs; $beh = [math]::Min($bh - 4 * $zs, 6 * $zs); $beg = 4.8 * $zs; $bcy = ($bh - 1.5 * $zs) / 2
+        foreach ($sd in -1, 1) {
+            $be = New-Object System.Windows.Shapes.Rectangle; $be.Width = $bew; $be.Height = $beh; $be.RadiusX = $bew / 2; $be.RadiusY = $bew / 2; $be.Fill = Br $cfg.Eyes
+            if ($blink) { $be.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $be.RenderTransform = $blink }
+            [System.Windows.Controls.Canvas]::SetLeft($be, $cx + $sd * $beg - $bew / 2); [System.Windows.Controls.Canvas]::SetTop($be, $bcy - $beh / 2); $null = $cvx.Children.Add($be)
+        }
+        return
+    }
+    $eyeY = if ($cm -eq 'tigre') { 9 * $zs } else { $bh / 2 - 1 * $zs }
+    $gap = 7 * $zs
+    if ($cm -eq 'tigre') {
+        foreach ($sx in -4, 0, 4) {
+            $stp = New-Object System.Windows.Shapes.Line; $stp.X1 = $cx + $sx * $zs; $stp.X2 = $stp.X1; $stp.Y1 = 1.5 * $zs; $stp.Y2 = $(if ($sx -eq 0) { 5.5 } else { 4.5 }) * $zs
+            $stp.Stroke = Br $markHx; $stp.StrokeThickness = 1.4 * $zs; $stp.StrokeStartLineCap = 'Round'; $stp.StrokeEndLineCap = 'Round'; $null = $cvx.Children.Add($stp)
+        }
+    }
+    if ($cm -eq 'siamois') {
+        $pch = New-Object System.Windows.Shapes.Ellipse; $pch.Width = 15 * $zs; $pch.Height = 11.6 * $zs; $pch.Fill = Br $markHx 0.9
+        $pch.RenderTransform = New-Object System.Windows.Media.RotateTransform(-12, ($pch.Width / 2), ($pch.Height / 2))
+        [System.Windows.Controls.Canvas]::SetLeft($pch, $cx - $gap - $pch.Width / 2); [System.Windows.Controls.Canvas]::SetTop($pch, $eyeY - $pch.Height / 2); $null = $cvx.Children.Add($pch)
+    }
+    foreach ($sd in -1, 1) {
+        $eg2 = New-Object System.Windows.Controls.Grid
+        if ($cm -eq 'kawaii') {
+            $kd = 8.4 * $zs; $eg2.Width = $kd; $eg2.Height = $kd
+            $kw = New-Object System.Windows.Shapes.Ellipse; $kw.Fill = Br $cfg.Eyes; $null = $eg2.Children.Add($kw)
+            $kp = New-Object System.Windows.Shapes.Ellipse; $kp.Width = 6 * $zs; $kp.Height = 6 * $zs; $kp.Fill = Br $cfg.Pupil; $kp.Margin = New-Object System.Windows.Thickness(0, (0.8 * $zs), 0, 0); $null = $eg2.Children.Add($kp)
+            $kh = New-Object System.Windows.Shapes.Ellipse; $kh.Width = 2.2 * $zs; $kh.Height = 2.2 * $zs; $kh.Fill = Br $cfg.Eyes; $kh.HorizontalAlignment = 'Left'; $kh.VerticalAlignment = 'Top'
+            $kh.Margin = New-Object System.Windows.Thickness((2 * $zs), (1.8 * $zs), 0, 0); $null = $eg2.Children.Add($kh)
+        } else {
+            $aw = 10 * $zs; $ah = 6.4 * $zs; $eg2.Width = $aw; $eg2.Height = $ah
+            $am = New-Object System.Windows.Shapes.Path; $am.Fill = Br $cfg.Eyes
+            $am.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0,{1} Q{2},{3} {0},{1} Q{2},{4} 0,{1} Z', $aw, ($ah / 2), ($aw / 2), (-$ah * 0.36), ($ah * 1.36)))
+            $null = $eg2.Children.Add($am)
+            $ap = New-Object System.Windows.Shapes.Ellipse; $ap.Width = 1.8 * $zs; $ap.Height = $ah * 0.85; $ap.Fill = Br $cfg.Pupil; $null = $eg2.Children.Add($ap)
+        }
+        if ($blink) { $eg2.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $eg2.RenderTransform = $blink }
+        [System.Windows.Controls.Canvas]::SetLeft($eg2, $cx + $sd * $gap - $eg2.Width / 2); [System.Windows.Controls.Canvas]::SetTop($eg2, $eyeY - $eg2.Height / 2)
+        $null = $cvx.Children.Add($eg2)
+        if ($cm -eq 'kawaii') {
+            $bsh = New-Object System.Windows.Shapes.Ellipse; $bsh.Width = 5.2 * $zs; $bsh.Height = 2.4 * $zs; $bsh.Fill = Br '#FF8FB8' 0.6
+            [System.Windows.Controls.Canvas]::SetLeft($bsh, $cx + $sd * 14 * $zs - $bsh.Width / 2); [System.Windows.Controls.Canvas]::SetTop($bsh, $eyeY + 4 * $zs); $null = $cvx.Children.Add($bsh)
+        }
+    }
+    if ($cm -in 'nose', 'face') {
+        $nz = New-Object System.Windows.Shapes.Path; $nz.Fill = Br '#FF9AB8'
+        $nz.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M{0},0 L{1},0 L0,{2} Z', (-2 * $zs), (2 * $zs), (2.2 * $zs)))
+        [System.Windows.Controls.Canvas]::SetLeft($nz, $cx); [System.Windows.Controls.Canvas]::SetTop($nz, $eyeY + 3.6 * $zs); $null = $cvx.Children.Add($nz)
+    }
+    if ($cm -eq 'face') {
+        foreach ($sd in -1, 1) {
+            foreach ($dy in -0.8, 1.2) {
+                $wl = New-Object System.Windows.Shapes.Line; $wl.X1 = $cx + $sd * 15 * $zs; $wl.Y1 = $eyeY + 3.6 * $zs + $dy * $zs; $wl.X2 = $cx + $sd * 24 * $zs; $wl.Y2 = $wl.Y1 + $dy * 1.3 * $zs
+                $wl.Stroke = Br '#FFFFFF' 0.6; $wl.StrokeThickness = 0.7; $wl.StrokeStartLineCap = 'Round'; $wl.StrokeEndLineCap = 'Round'; $null = $cvx.Children.Add($wl)
+            }
+        }
+    }
+}
+function Ensure-Bar {
+    if ($script:barWin) { return }
+    $bw = New-Object System.Windows.Window
+    $bw.WindowStyle = 'None'; $bw.AllowsTransparency = $true; $bw.Background = $null; $bw.Topmost = $true; $bw.UseLayoutRounding = $true
+    $bw.ShowInTaskbar = $false; $bw.ShowActivated = $false; $bw.ResizeMode = 'NoResize'; $bw.Title = 'Nyx barre'
+    $withClock = $T.BarClock -eq '1'; $withEyes = $T.BarEyes -in 'peek', 'always'
+    $bsz = Bar-Size $T $UiScale
+    $barW = [math]::Max(70, (N 'WidthIdle')) + $bsz[1]
+    $barH = $bsz[0]; $fr = 5 * $UiScale; $rb = 4.5 * $UiScale; $wt = $barW + 2 * $fr
+    $bw.Width = $wt; $bw.Height = $barH
+    $root = New-Object System.Windows.Controls.Grid
+    $script:barSlide = New-Object System.Windows.Media.TranslateTransform; $root.RenderTransform = $script:barSlide
+    $bp = New-Object System.Windows.Shapes.Path; $bp.Fill = Br '#000000'; $bp.SnapsToDevicePixels = $true
+    # trait relié au bord : coins arrondis vers l'intérieur en haut, arrondis en bas
+    $bp.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0,0 L{0},0 Q{1},0 {1},{2} L{1},{3} Q{1},{4} {5},{4} L{6},{4} Q{7},{4} {7},{3} L{7},{2} Q{7},0 0,0 Z',
+        $wt, ($wt - $fr), $fr, ($barH - $rb), $barH, ($wt - $fr - $rb), ($fr + $rb), $fr))
+    $null = $root.Children.Add($bp)
+    $cvb = New-Object System.Windows.Controls.Canvas; $null = $root.Children.Add($cvb)
+    $script:barEyes = @(); $script:barEyeScale = New-Object System.Windows.Media.ScaleTransform(1, 1)
+    if ($withEyes) {
+        # visage dans le noir (yeux simples ou version chat), sans rien ajouter autour
+        $bcx = if ($withClock) { $fr + $(if ($bsz[2]) { 26 } else { 16 }) * $UiScale } else { $wt / 2 }
+        $faceCv = New-Object System.Windows.Controls.Canvas; $faceCv.Opacity = $(if ($T.BarEyes -eq 'always') { 1 } else { 0 })
+        Add-BarFace $faceCv $T $bcx $barH $UiScale $script:barEyeScale
+        $null = $cvb.Children.Add($faceCv); $script:barEyes = @($faceCv)
+    }
+    $script:barClock = $null
+    if ($withClock) {
+        $bc = New-Object System.Windows.Controls.TextBlock; $bc.FontSize = 10.5 * $UiScale; $bc.FontWeight = 'SemiBold'; $bc.Foreground = Br '#FFFFFF' 0.92
+        $bc.Text = (Get-Date).ToString('HH:mm'); $bc.VerticalAlignment = 'Center'; $bc.Margin = New-Object System.Windows.Thickness(0, 0, 0, (1.5 * $UiScale))
+        if ($withEyes) { $bc.HorizontalAlignment = 'Right'; $bc.Margin = New-Object System.Windows.Thickness(0, 0, ($fr + 9 * $UiScale), (1.5 * $UiScale)) } else { $bc.HorizontalAlignment = 'Center' }
+        $null = $root.Children.Add($bc); $script:barClock = $bc
+    }
+    $bw.Content = $root
+    $bw.Add_SourceInitialized({ param($s2, $e2)
+        try {
+            $bh = (New-Object System.Windows.Interop.WindowInteropHelper $s2).Handle
+            [void][NyxWin]::SetWindowLong($bh, -20, ([NyxWin]::GetWindowLong($bh, -20) -bor 0x80 -bor 0x20))   # hors Alt+Tab, clics traversants
+            $script:barHwnd = $bh
+        } catch { Log "Barre : $_" } })
+    # les yeux jettent un coup d'œil de temps en temps, et clignent
+    $script:barEyeTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:barEyeTimer.Interval = [TimeSpan]::FromSeconds(6)
+    $script:barEyeTimer.Add_Tick({
+        try {
+            if (-not $script:barOn -or $script:barEyes.Count -eq 0) { return }
+            if ($T.BarEyes -eq 'peek') {
+                # apparaît, reste ~3,5 s, puis disparaît
+                $pk = New-Object System.Windows.Media.Animation.DoubleAnimationUsingKeyFrames
+                foreach ($kf in @(@(0, 0), @(0.35, 1), @(3.8, 1), @(4.25, 0))) { $null = $pk.KeyFrames.Add((New-Object System.Windows.Media.Animation.LinearDoubleKeyFrame($kf[1], [System.Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromSeconds($kf[0]))))) }
+                foreach ($be in $script:barEyes) { $be.BeginAnimation($P.Op, $pk) }
+                $script:barEyeTimer.Interval = [TimeSpan]::FromSeconds($rnd.Next(15, 40))
+            } else { $script:barEyeTimer.Interval = [TimeSpan]::FromMilliseconds($rnd.Next(2500, 6000)) }
+            $ba = New-Object System.Windows.Media.Animation.DoubleAnimation; $ba.From = 1; $ba.To = 0.1; $ba.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(80)); $ba.AutoReverse = $true
+            $ba.BeginTime = [TimeSpan]::FromMilliseconds($(if ($T.BarEyes -eq 'peek') { 1600 } else { 0 }))
+            $script:barEyeScale.BeginAnimation($P.SY, $ba)
+        } catch { } })
+    $script:barWin = $bw
+}
+function Show-Bar([bool]$on) {
+    if ($on -eq $script:barOn) { return }
+    $script:barOn = $on
+    if ($on) {
+        Ensure-Bar
+        $bsrc = [System.Windows.PresentationSource]::FromVisual($win); $dpi = if ($bsrc) { $bsrc.CompositionTarget.TransformToDevice.M11 } else { 1 }
+        $midX = $win.Left + $WinW / 2
+        $scr = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point([int]($midX * $dpi), [int]((Pill-Anchor) * $dpi))))
+        $script:barWin.Left = $midX - $script:barWin.Width / 2; $script:barWin.Top = $scr.Bounds.Top / $dpi
+        $script:barWin.Show()
+        $script:barSlide.Y = -20; Anim $script:barSlide $P.TY 0 320 $easeOut
+        $U.Stack.Visibility = 'Hidden'   # Nyx entièrement caché (rien ne dépasse à côté de la barre)
+        if ($script:barClock) { $script:barClock.Text = (Get-Date).ToString('HH:mm') }
+        if ($script:barEyeTimer) { $script:barEyeTimer.Interval = [TimeSpan]::FromSeconds(4); $script:barEyeTimer.Start() }
+    } else {
+        if ($script:barEyeTimer) { $script:barEyeTimer.Stop() }
+        if ($script:barWin) { $script:barWin.Hide() }
+        $U.Stack.Visibility = 'Visible'
+    }
+}
+function Check-PassThru([double]$d, $cur) {
+    if ($script:barOn -or $S.fromBar) {
+        $curPt = New-Object System.Drawing.PointF([single]$cur.X, [single]$cur.Y)
+        $btn = [System.Windows.Forms.Control]::MouseButtons -ne 'None'
+        $bwin = $script:barWin
+        $barR = New-Object System.Drawing.RectangleF((($bwin.Left - 6) * $d), (($bwin.Top - 6) * $d), (($bwin.Width + 12) * $d), (($bwin.Height + 14) * $d))
+        if ($script:barOn) {
+            # Nyx est caché : survoler la barre 0,4 s (ou Ctrl) l'affiche
+            Set-PassThru $true
+            if ($barR.Contains($curPt) -and -not $btn) {
+                if (-not $S.overSince) { $S.overSince = Get-Date }
+                $ctrl = [System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Control
+                if ($ctrl -or ((Get-Date) - $S.overSince).TotalMilliseconds -ge 400) { $S.overSince = $null; $S.fromBar = $true; $S.hover = $true }
+            } else { $S.overSince = $null }
+            return
+        }
+        # ouvert depuis la barre : reste ouvert tant que la souris est sur la barre ou sur Nyx
+        $onNyx = (Screen-Rect $U.Stack $d 10).Contains($curPt)
+        $nearBar = (New-Object System.Drawing.RectangleF(($barR.X - 30 * $d), $barR.Y, ($barR.Width + 60 * $d), ($barR.Height + 40 * $d))).Contains($curPt)
+        if ($onNyx) { Set-PassThru $false; $S.hover = $true }
+        elseif (-not $nearBar -and -not $btn -and -not $S.typing) { $S.fromBar = $false; Set-PassThru ($T.ClickThrough -ne '0'); $S.hover = $false }
+        return
+    }
+    $busy = $S.typing -or $alerts.Count -gt 0 -or $S.dragged -or $T.ClickThrough -eq '0'
+    if ($busy) { $S.ghost = $false; $S.overSince = $null; Set-PassThru $false; return }
+    $curPt = New-Object System.Drawing.PointF([single]$cur.X, [single]$cur.Y)
+    $btn = [System.Windows.Forms.Control]::MouseButtons -ne 'None'
+    if (-not $S.passThru) {
+        # cliquable : on redevient traversant dès que la souris quitte Nyx
+        if (-not $btn -and -not (Screen-Rect $U.Stack $d 10).Contains($curPt)) { Set-PassThru $true; $S.overSince = $null }
+        return
+    }
+    $over = (Screen-Rect $U.Pill $d 2).Contains($curPt)
+    if (-not $over -or $btn) { $S.overSince = $null; $S.ghost = $false; return }
+    if (-not $S.overSince) { $S.overSince = Get-Date }
+    $S.ghost = $true
+    $ctrl = [System.Windows.Forms.Control]::ModifierKeys -band [System.Windows.Forms.Keys]::Control
+    if ($ctrl -or ((Get-Date) - $S.overSince).TotalMilliseconds -ge 400) {
+        $S.ghost = $false; $S.overSince = $null; Set-PassThru $false; $S.hover = $true
+    }
+}
 $mouseTimer = New-Object System.Windows.Threading.DispatcherTimer
 $mouseTimer.Interval = [TimeSpan]::FromMilliseconds(60)
 $mouseTimer.Add_Tick({
@@ -1631,6 +2124,7 @@ $mouseTimer.Add_Tick({
         $src = [System.Windows.PresentationSource]::FromVisual($win); if (-not $src) { return }
         $d = $src.CompositionTarget.TransformToDevice.M11
         $c = [System.Windows.Forms.Cursor]::Position
+        try { Check-PassThru $d $c } catch { Log "Passe-clic : $_" }
         $po = $U.Pill.TranslatePoint((New-Object System.Windows.Point(($U.Pill.ActualWidth / 2), ($U.Pill.ActualHeight / 2))), $win)
         $px = ($win.Left + $po.X) * $d; $py = ($win.Top + $po.Y) * $d
         $dx = $c.X - $px; $dy = $c.Y - $py; $dist = [math]::Sqrt($dx * $dx + $dy * $dy)
@@ -1750,9 +2244,9 @@ $Book = @(
     @{ N = 'Notes et post-it'; I = 0xE70B; D = 'Des notes rapides sous la capsule, et des post-it à coller sur ton bureau.'; X = @('note : acheter du lait', 'post-it : appeler Léa', 'notes', 'efface les notes cochées'); Tip = 'Sur un post-it : glisse pour le déplacer, double-clic pour le modifier.' }
     @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('15 % de 80', '120 € / 4', '3h20 + 45 min', '5 miles en km', '350 °F en °C', '2 tasses en ml'); Tip = 'Marche aussi avec livres, onces, pieds, pouces, km/h, mph…' }
     @{ N = 'Presse-papiers'; I = 0xE8C8; D = 'Nyx retient tes 10 dernières copies (en mémoire seulement, jamais enregistrées) pour les ressortir.'; X = @('copies', 'copie 2'); Tip = 'Les copies des gestionnaires de mots de passe sont ignorées.' }
-    @{ N = 'Jeux et hasard'; I = 0xE7FC; D = 'Des mini-jeux dans une fenêtre, et du hasard directement dans la capsule.'; X = @('jeux', 'morpion', 'morpion à 2', 'chifoumi', 'devine le nombre', 'réflexe', 'lance un dé', '2 dés', 'pile ou face', 'choisis entre pizza et sushi'); Tip = 'Au morpion contre Nyx, choisis Facile, Normal ou Imbattable.' }
+    @{ N = 'Jeux et hasard'; I = 0xE7FC; D = 'Des mini-jeux dans une fenêtre, et du hasard directement dans la capsule.'; X = @('jeux', 'morpion', 'puissance 4', 'puissance 4 à 2', 'bataille navale', 'pong à 2', 'pendu', 'démineur', '2048', 'snake', 'tetris', 'runner', 'chifoumi', 'devine le nombre', 'réflexe', 'lance un dé', 'pile ou face'); Tip = 'Les jeux à deux (morpion, puissance 4, bataille navale, pong, pendu) se jouent contre Nyx ou à 2 joueurs. Tes records sont gardés.' }
     @{ N = 'Courses'; I = 0xE7BF; D = 'Une liste de courses à cocher. Chaque lundi, tout se décoche pour la nouvelle semaine.'; X = @('courses : lait, pain, oeufs', 'courses', 'vide les courses'); Tip = 'Tu peux aussi ajouter des articles directement dans la fenêtre.' }
-    @{ N = 'Focus'; I = 0xE890; D = 'Nyx se fait discret pour que tu te concentres. Les alertes importantes passent toujours.'; X = @('focus 1h', 'focus', 'fin du focus'); Tip = 'Sans durée, le focus dure 25 minutes.' }
+    @{ N = 'Focus'; I = 0xE890; D = 'Nyx se fait discret pour que tu te concentres. Les alertes importantes passent toujours.'; X = @('focus 1h', 'focus', 'fin du focus'); Tip = 'Sans durée, le focus dure jusqu''à ce que tu dises « fin du focus ».' }
     @{ N = 'Discussion'; I = 0xE8BD; D = 'Avec Ollama, Nyx peut discuter et répondre à tes questions, 100 % sur ton PC.'; X = @('c''est quoi un trou noir ?', 'donne-moi une idée de repas', 'j''ai un rendez-vous aujourd''hui ?', 'raconte une blague', 'ça va ?'); Tip = 'Il n''a pas Internet : pas de météo ni d''actualité.' }
     @{ N = 'Nyx'; I = 0xE713; D = 'Personnalise Nyx, montre-le en capture, ou ouvre ce livre.'; X = @('réglages', 'capture', 'quelle heure il est ?', 'aide'); Tip = "Raccourci pour lui parler : $($T.Hotkey). Clic droit sur l'icône près de l'horloge pour plus d'options." }
 )
@@ -1980,7 +2474,8 @@ $gamesXaml = @'
   </Border>
 </Window>
 '@
-$GameNames = [ordered]@{ morpion = 'Morpion'; chifoumi = 'Chifoumi'; devine = 'Devine le nombre'; reflexe = 'Réflexe' }
+$GameNames = [ordered]@{ morpion = 'Morpion'; p4 = 'Puissance 4'; naval = 'Bataille navale'; pong = 'Pong'; pendu = 'Pendu'; demineur = 'Démineur'; '2048' = '2048'
+    snake = 'Snake'; tetris = 'Tetris'; runner = 'Runner'; chifoumi = 'Chifoumi'; devine = 'Devine le nombre'; reflexe = 'Réflexe' }
 $GS = @{ ttt = $null; tttMode = 'nyx'; tttLevel = 'normal'; score = @{ x = 0; o = 0; n = 0 }; rps = @{ me = 0; nyx = 0 }; guess = 0; tries = 0; refState = 'idle'; refStart = $null; refTimer = $null }
 function New-TextBlockG($t, $size = 14, $wt = 'Normal', $col = $null) { $b = New-Object System.Windows.Controls.TextBlock; $b.Text = $t; $b.FontSize = $size; $b.FontWeight = $wt; $b.Foreground = $(if ($col) { $col } else { $textBr }); $b.TextWrapping = 'Wrap'; $b }
 function New-BigButton($label, $tag, $handler, $w = 0) {
@@ -1990,33 +2485,76 @@ function New-BigButton($label, $tag, $handler, $w = 0) {
     $b.Add_MouseEnter({ param($s2, $e2) $s2.BorderBrush = $accent; $s2.Background = Br $T.Accent 0.16 }); $b.Add_MouseLeave({ param($s2, $e2) $s2.BorderBrush = Br '#FFFFFF' 0.12; $s2.Background = Br '#FFFFFF' 0.08 })
     $b.Add_MouseLeftButtonUp($handler); $b
 }
+# Menu de tous les jeux : on choisit, puis « Tous les jeux » pour revenir
+$GameGroups = @(
+    @('À deux (contre Nyx ou entre amis)', @(@('morpion', 'Aligne 3 symboles'), @('p4', 'Aligne 4 jetons'), @('naval', 'Coule la flotte adverse'), @('pong', 'Raquettes et balle'), @('pendu', 'Devine le mot'))),
+    @('Réflexion', @(@('demineur', 'Évite les mines'), @('2048', 'Fusionne les tuiles'), @('devine', 'Trouve le nombre'))),
+    @('Arcade', @(@('snake', 'Mange sans te mordre'), @('tetris', 'Complète les lignes'), @('runner', 'Saute les obstacles'))),
+    @('Rapide', @(@('chifoumi', 'Pierre, feuille, ciseaux'), @('reflexe', 'Teste ta rapidité'))))
+function Build-GameHome {
+    foreach ($grp in $GameGroups) {
+        $hd = New-TextBlockG $grp[0] 12 'SemiBold' $subBr; $hd.Margin = New-Object System.Windows.Thickness(4, 6, 0, 4); $null = $script:gBody.Children.Add($hd)
+        $wp = New-Object System.Windows.Controls.Primitives.UniformGrid; $wp.Columns = 2
+        foreach ($gm in $grp[1]) {
+            $card = New-Object System.Windows.Controls.Border; $card.CornerRadius = New-Object System.Windows.CornerRadius(14); $card.Margin = New-Object System.Windows.Thickness(4)
+            $card.Padding = New-Object System.Windows.Thickness(12, 9, 12, 10); $card.Background = Br '#FFFFFF' 0.07; $card.BorderBrush = Br '#FFFFFF' 0.10; $card.BorderThickness = New-Object System.Windows.Thickness(1)
+            $card.Cursor = 'Hand'; $card.Tag = $gm[0]
+            $cs2 = New-Object System.Windows.Controls.StackPanel
+            $null = $cs2.Children.Add((New-TextBlockG $GameNames[$gm[0]] 15 'SemiBold'))
+            $ds = New-TextBlockG $gm[1] 12 'Normal' $subBr; $ds.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0); $null = $cs2.Children.Add($ds)
+            $card.Child = $cs2
+            $card.Add_MouseEnter({ param($s2, $e2) $s2.BorderBrush = $accent; $s2.Background = Br $T.Accent 0.16 })
+            $card.Add_MouseLeave({ param($s2, $e2) $s2.BorderBrush = Br '#FFFFFF' 0.10; $s2.Background = Br '#FFFFFF' 0.07 })
+            $card.Add_MouseLeftButtonUp({ param($s2, $e2) Game-Tab ([string]$s2.Tag) })
+            $null = $wp.Children.Add($card)
+        }
+        $null = $script:gBody.Children.Add($wp)
+    }
+}
 function Game-Tab([string]$g) {
     $w = $script:gamesWin; if (-not $w) { return }
     $script:gameCur = $g
     if ($GS.refTimer) { $GS.refTimer.Stop() }
-    $w.FindName('Title').Text = $GameNames[$g]
+    Game-StopLoop; $script:gameKeys = $null; $script:keysDown.Clear()
+    $w.FindName('Title').Text = $(if ($g -eq 'accueil') { 'Jeux' } else { $GameNames[$g] })
     foreach ($b in $w.FindName('Tabs').Children) { $sel = $b.Tag -eq $g; $b.Background = $(if ($sel) { Br $T.Accent 0.2 } else { Br '#FFFFFF' 0.06 }); $b.Child.Foreground = $(if ($sel) { $accent } else { $textBr }) }
     $body = $w.FindName('Body'); $body.Children.Clear()
     $sp = New-Object System.Windows.Controls.StackPanel; $null = $body.Children.Add($sp); $script:gBody = $sp
     $tf = New-Object System.Windows.Media.TranslateTransform(0, 16); $sp.RenderTransform = $tf; $sp.Opacity = 0; Anim $tf $P.TY 0 300 $easeOut; Anim $sp $P.Op 1 220
-    switch ($g) { 'morpion' { Build-TTT } 'chifoumi' { Build-RPS } 'devine' { Build-Guess } 'reflexe' { Build-Reflex } }
+    if ($g -ne 'accueil') {
+        $back = New-Chip "$([char]0x2190)  Tous les jeux" { Game-Tab 'accueil' }; $back.HorizontalAlignment = 'Left'; $back.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+        $null = $sp.Children.Add($back)
+    }
+    switch ($g) {
+        'accueil' { Build-GameHome }
+        'morpion' { Build-TTT } 'chifoumi' { Build-RPS } 'devine' { Build-Guess } 'reflexe' { Build-Reflex }
+        'demineur' { Build-Mines } '2048' { Build-2048 } 'pendu' { Build-Pendu } 'naval' { Build-Naval } 'p4' { Build-P4 }
+        'pong' { Build-Pong } 'snake' { Build-Snake } 'tetris' { Build-Tetris } 'runner' { Build-Runner }
+    }
 }
-function Show-Games([string]$g = 'morpion') {
+function Show-Games([string]$g = 'accueil') {
     try {
         if ($script:gamesWin) { try { $script:gamesWin.Close() } catch {} }
         $w = [Windows.Markup.XamlReader]::Parse($gamesXaml); $script:gamesWin = $w
         $pb = Popup-Brushes; $card = $w.FindName('Card'); $card.Background = $pb.Bg; $card.BorderBrush = $pb.Rim
         $w.FontFamily = New-Object System.Windows.Media.FontFamily $T.Font
         foreach ($n in 'Title', 'Close', 'Icon') { $w.FindName($n).Foreground = $textBr }
-        $tabs = $w.FindName('Tabs')
-        foreach ($k in $GameNames.Keys) {
+        $tabs = $w.FindName('Tabs'); $tabs.Visibility = 'Collapsed'
+        foreach ($k in @()) {
             $b = New-Object System.Windows.Controls.Border; $b.CornerRadius = New-Object System.Windows.CornerRadius(12); $b.Padding = New-Object System.Windows.Thickness(11, 5, 11, 6); $b.Margin = New-Object System.Windows.Thickness(0, 0, 6, 6); $b.Cursor = 'Hand'; $b.Tag = $k
             $b.Child = New-TextBlockG $GameNames[$k] 13; $b.Add_MouseLeftButtonUp({ param($s2, $e2) Game-Tab $s2.Tag }); $null = $tabs.Children.Add($b)
         }
         $w.FindName('Close').Add_MouseLeftButtonDown({ param($s9, $e9) $e9.Handled = $true; $script:gamesWin.Close() })
         $w.FindName('Head').Add_MouseLeftButtonDown({ param($s9, $e9) if ($e9.Handled) { return }; try { $script:gamesWin.DragMove() } catch {} })
-        $w.Add_KeyDown({ param($s2, $e2) if ($e2.Key -eq 'Escape') { $s2.Close() } })
-        $w.Add_Closed({ if ($GS.refTimer) { $GS.refTimer.Stop() }; $script:gamesWin = $null })
+        $w.Add_PreviewKeyDown({ param($s2, $e2)
+                if ($e2.Key -eq 'Escape') { $s2.Close(); return }
+                $kn = $e2.Key.ToString(); $null = $script:keysDown.Add($kn)
+                if ($script:gameKeys -and -not ($e2.OriginalSource -is [System.Windows.Controls.TextBox] -or $e2.OriginalSource -is [System.Windows.Controls.PasswordBox])) {
+                    try { if (& $script:gameKeys $kn) { $e2.Handled = $true } } catch { Log "Jeux (touche) : $_" }
+                } })
+        $w.Add_PreviewKeyUp({ param($s2, $e2) $null = $script:keysDown.Remove($e2.Key.ToString()) })
+        $w.Add_Deactivated({ $script:keysDown.Clear() })
+        $w.Add_Closed({ if ($GS.refTimer) { $GS.refTimer.Stop() }; Game-StopLoop; $script:gameKeys = $null; $script:gamesWin = $null })
         Game-Tab $g
         Pop-In $w; $w.Show(); $w.Activate() | Out-Null
     } catch { Log "Jeux : $_ $($_.ScriptStackTrace)" }
@@ -2197,6 +2735,789 @@ function Reflex-Click {
     }
 }
 
+
+# ======================== Nouveaux mini-jeux ========================
+# Outils communs : boucle de jeu, touches, meilleurs scores, choix du mode
+$GS.modes = @{ p4 = 'nyx'; naval = 'nyx'; pong = 'nyx'; pendu = 'nyx' }
+$GS.lv = @{ demineur = 'facile'; p4 = 'normal'; pong = 'normal' }
+$GS.loop = $null
+$script:keysDown = New-Object 'System.Collections.Generic.HashSet[string]'
+$script:gameKeys = $null
+function Get-Best($k) { if ($memory.best -and $memory.best.ContainsKey($k)) { [double]$memory.best[$k] } else { $null } }
+function Set-Best($k, [double]$v, [bool]$low = $false) {
+    $cur = Get-Best $k
+    if ($null -eq $cur -or ($low -and $v -lt $cur) -or (-not $low -and $v -gt $cur)) { $memory.best[$k] = $v; Save-Memory; return $true }
+    $false
+}
+function Game-StopLoop { if ($GS.loop) { $GS.loop.Stop(); $GS.loop = $null } }
+function Game-Loop([int]$ms, [scriptblock]$tick) {
+    Game-StopLoop
+    $lt = New-Object System.Windows.Threading.DispatcherTimer; $lt.Interval = [TimeSpan]::FromMilliseconds($ms)
+    $lt.Add_Tick($tick); $GS.loop = $lt; $lt.Start()
+}
+function Key-Is($k, [string[]]$names) { $names -contains $k }
+$KUp = @('Up', 'W', 'Z'); $KDown = @('Down', 'S'); $KLeft = @('Left', 'A', 'Q'); $KRight = @('Right', 'D')
+function Game-Status($text = '', $size = 14) {
+    $st = New-TextBlockG $text $size 'SemiBold'; $st.HorizontalAlignment = 'Center'; $st.TextAlignment = 'Center'; $st.Margin = New-Object System.Windows.Thickness(0, 4, 0, 8)
+    $null = $script:gBody.Children.Add($st); $st
+}
+function Game-Small($text) {
+    $st = New-TextBlockG $text 12 'Normal' $subBr; $st.HorizontalAlignment = 'Center'; $st.TextAlignment = 'Center'; $st.Margin = New-Object System.Windows.Thickness(0, 8, 0, 0)
+    $null = $script:gBody.Children.Add($st); $st
+}
+function Game-Again($label, [scriptblock]$handler) {
+    $ab = New-BigButton $label 'again' $handler 170; $ab.HorizontalAlignment = 'Center'; $ab.Margin = New-Object System.Windows.Thickness(0, 10, 0, 0)
+    $null = $script:gBody.Children.Add($ab); $ab
+}
+function Add-ModeRow([string]$game) {
+    $opts = New-Object System.Windows.Controls.WrapPanel; $opts.HorizontalAlignment = 'Center'
+    foreach ($o in @(@('nyx', "Contre $($T.Name)"), @('2j', 'À 2 joueurs'))) {
+        $mb = New-BigButton $o[1] "$game|$($o[0])" { param($s2, $e2) $pr = ([string]$s2.Tag).Split('|'); $GS.modes[$pr[0]] = $pr[1]; Game-Tab $pr[0] }
+        if ($GS.modes[$game] -eq $o[0]) { $mb.BorderBrush = $accent; $mb.Background = Br $T.Accent 0.2; $mb.Child.Foreground = $accent; $mb.Add_MouseLeave({ param($s2, $e2) $s2.BorderBrush = $accent; $s2.Background = Br $T.Accent 0.2 }) }
+        $null = $opts.Children.Add($mb)
+    }
+    $null = $script:gBody.Children.Add($opts)
+}
+function Add-LevelRow([string]$game, $levels) {
+    $lvp = New-Object System.Windows.Controls.WrapPanel; $lvp.HorizontalAlignment = 'Center'; $lvp.Margin = New-Object System.Windows.Thickness(0, 2, 0, 2)
+    foreach ($o in $levels) {
+        $c = New-Chip $o[1] { param($s2, $e2) $pr = ([string]$s2.Tag).Split('|'); $GS.lv[$pr[0]] = $pr[1]; Game-Tab $pr[0] }; $c.Tag = "$game|$($o[0])"
+        if ($GS.lv[$game] -eq $o[0]) { $c.BorderBrush = $accent; $c.Child.Foreground = $accent }
+        $null = $lvp.Children.Add($c)
+    }
+    $null = $script:gBody.Children.Add($lvp)
+}
+function New-GameCanvas([double]$w, [double]$h) {
+    $fr = New-Object System.Windows.Controls.Border; $fr.Width = $w; $fr.Height = $h; $fr.CornerRadius = New-Object System.Windows.CornerRadius(12)
+    $fr.Background = Br '#FFFFFF' 0.05; $fr.BorderBrush = Br '#FFFFFF' 0.10; $fr.BorderThickness = New-Object System.Windows.Thickness(1); $fr.HorizontalAlignment = 'Center'; $fr.ClipToBounds = $true
+    $cvs = New-Object System.Windows.Controls.Canvas; $cvs.Width = $w; $cvs.Height = $h; $cvs.ClipToBounds = $true; $cvs.Background = Br '#000000' 0.01; $fr.Child = $cvs
+    $null = $script:gBody.Children.Add($fr)
+    $cvs
+}
+function Put($el, [double]$x, [double]$y) { [System.Windows.Controls.Canvas]::SetLeft($el, $x); [System.Windows.Controls.Canvas]::SetTop($el, $y) }
+function New-Rect([double]$w, [double]$h, $fill, [double]$r = 0) { $rc = New-Object System.Windows.Shapes.Rectangle; $rc.Width = $w; $rc.Height = $h; $rc.Fill = $fill; $rc.RadiusX = $r; $rc.RadiusY = $r; $rc }
+function Remove-Accents([string]$txt) {
+    $n = $txt.Normalize([Text.NormalizationForm]::FormD); $sb = New-Object System.Text.StringBuilder
+    foreach ($cc in $n.ToCharArray()) { if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($cc) -ne 'NonSpacingMark') { $null = $sb.Append($cc) } }
+    $sb.ToString()
+}
+
+# ---- Démineur ----
+$MineLevels = @{ facile = @(9, 9, 10, 28); moyen = @(12, 12, 24, 24); difficile = @(14, 14, 38, 22) }
+$MineColors = @('', '#5AA9FF', '#4CD964', '#FF6B6B', '#B46BFF', '#FF9F43', '#2FE6FF', '#FFFFFF', '#AAAAAA')
+function Build-Mines {
+    Add-LevelRow 'demineur' @(@('facile', 'Facile'), @('moyen', 'Moyen'), @('difficile', 'Difficile'))
+    $cfg = $MineLevels[$GS.lv.demineur]; $mw = $cfg[0]; $mh = $cfg[1]; $cs = $cfg[3]
+    $GS.mn = @{ w = $mw; h = $mh; n = $cfg[2]; mine = New-Object bool[] ($mw * $mh); open = New-Object bool[] ($mw * $mh); flag = New-Object bool[] ($mw * $mh)
+        cnt = New-Object int[] ($mw * $mh); started = $false; over = $false; opened = 0; sw = $null; cells = @() }
+    $script:mnStatus = Game-Status "$($cfg[2]) mines · clic droit pour un drapeau"
+    $grid = New-Object System.Windows.Controls.Primitives.UniformGrid; $grid.Rows = $mh; $grid.Columns = $mw; $grid.Width = $mw * $cs; $grid.Height = $mh * $cs
+    for ($i = 0; $i -lt $mw * $mh; $i++) {
+        $cell = New-Object System.Windows.Controls.Border; $cell.CornerRadius = New-Object System.Windows.CornerRadius(4); $cell.Margin = New-Object System.Windows.Thickness(1)
+        $cell.Background = Br '#FFFFFF' 0.12; $cell.Cursor = 'Hand'; $cell.Tag = $i
+        $tx = New-TextBlockG '' ($cs * 0.52) 'Bold'; $tx.HorizontalAlignment = 'Center'; $tx.VerticalAlignment = 'Center'; $cell.Child = $tx
+        $cell.Add_MouseLeftButtonUp({ param($s2, $e2) Mines-Open ([int]$s2.Tag) })
+        $cell.Add_MouseRightButtonUp({ param($s2, $e2) Mines-Flag ([int]$s2.Tag); $e2.Handled = $true })
+        $null = $grid.Children.Add($cell); $GS.mn.cells += , $cell
+    }
+    $null = $script:gBody.Children.Add($grid)
+    $best = Get-Best "mines-$($GS.lv.demineur)"
+    $script:mnBest = Game-Small $(if ($null -ne $best) { "Record : $([int]$best) s" } else { 'Pas encore de record' })
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'demineur' }
+    Game-Loop 500 { if ($GS.mn -and $GS.mn.started -and -not $GS.mn.over) { $script:mnStatus.Text = "$($GS.mn.n - @($GS.mn.flag | Where-Object { $_ }).Count) mines restantes · $([int]$GS.mn.sw.Elapsed.TotalSeconds) s" } }
+}
+function Mines-Nb([int]$i) {
+    $mw = $GS.mn.w; $mh = $GS.mn.h; $x = $i % $mw; $y = [math]::Floor($i / $mw); $res = @()
+    foreach ($dy in -1, 0, 1) { foreach ($dx in -1, 0, 1) { if ($dx -eq 0 -and $dy -eq 0) { continue }; $nx = $x + $dx; $ny = $y + $dy; if ($nx -ge 0 -and $ny -ge 0 -and $nx -lt $mw -and $ny -lt $mh) { $res += ($ny * $mw + $nx) } } }
+    $res
+}
+function Mines-Place([int]$first) {
+    $mn = $GS.mn; $safe = @($first) + @(Mines-Nb $first); $total = $mn.w * $mn.h; $placed = 0
+    while ($placed -lt $mn.n) { $k = $rnd.Next($total); if (-not $mn.mine[$k] -and $safe -notcontains $k) { $mn.mine[$k] = $true; $placed++ } }
+    for ($i = 0; $i -lt $total; $i++) { $mn.cnt[$i] = @(Mines-Nb $i | Where-Object { $mn.mine[$_] }).Count }
+    $mn.started = $true; $mn.sw = [System.Diagnostics.Stopwatch]::StartNew()
+}
+function Mines-Show([int]$i) {
+    $mn = $GS.mn; $cell = $mn.cells[$i]; $tx = $cell.Child
+    if ($mn.open[$i]) {
+        $cell.Background = Br '#FFFFFF' 0.03; $cell.Cursor = 'Arrow'
+        if ($mn.mine[$i]) { $tx.Text = [string][char]0x2739; $tx.Foreground = Br '#FF4D6D' }
+        elseif ($mn.cnt[$i] -gt 0) { $tx.Text = [string]$mn.cnt[$i]; $tx.Foreground = Br $MineColors[$mn.cnt[$i]] } else { $tx.Text = '' }
+    } elseif ($mn.flag[$i]) { $tx.Text = [string][char]0x2691; $tx.Foreground = $accent } else { $tx.Text = '' }
+}
+function Mines-Flag([int]$i) {
+    $mn = $GS.mn; if ($mn.over -or $mn.open[$i]) { return }
+    $mn.flag[$i] = -not $mn.flag[$i]; Mines-Show $i
+}
+function Mines-Open([int]$i) {
+    $mn = $GS.mn; if ($mn.over -or $mn.flag[$i] -or $mn.open[$i]) { return }
+    if (-not $mn.started) { Mines-Place $i }
+    if ($mn.mine[$i]) {
+        $mn.over = $true
+        for ($k = 0; $k -lt $mn.mine.Length; $k++) { if ($mn.mine[$k]) { $mn.open[$k] = $true; Mines-Show $k } }
+        $mn.cells[$i].Background = Br '#FF4D6D' 0.45
+        $script:mnStatus.Text = 'Boum ! Perdu.'; Reply 'Boum !' 'Une autre partie ?' 4 'wow'; return
+    }
+    $queue = New-Object System.Collections.Generic.Queue[int]; $queue.Enqueue($i)
+    while ($queue.Count) {
+        $q = $queue.Dequeue(); if ($mn.open[$q] -or $mn.flag[$q]) { continue }
+        $mn.open[$q] = $true; $mn.opened++; Mines-Show $q
+        if ($mn.cnt[$q] -eq 0) { foreach ($nb in (Mines-Nb $q)) { if (-not $mn.open[$nb] -and -not $mn.mine[$nb]) { $queue.Enqueue($nb) } } }
+    }
+    if ($mn.opened -ge $mn.w * $mn.h - $mn.n) {
+        $mn.over = $true; $sec = [math]::Round($mn.sw.Elapsed.TotalSeconds, 0)
+        for ($k = 0; $k -lt $mn.mine.Length; $k++) { if ($mn.mine[$k]) { $mn.flag[$k] = $true; Mines-Show $k } }
+        $rec = Set-Best "mines-$($GS.lv.demineur)" $sec $true
+        $script:mnStatus.Text = "Gagné en $sec s !" + $(if ($rec) { ' Record !' } else { '' })
+        if ($rec) { $script:mnBest.Text = "Record : $sec s"; Confetti 30 }
+        Reply 'Déminé !' "En $sec secondes" 4 'happy'
+    }
+}
+
+# ---- 2048 ----
+$T48Colors = @{ 0 = @('#FFFFFF', 0.06); 2 = @('#EEE4DA', 0.9); 4 = @('#EDE0C8', 0.9); 8 = @('#F2B179', 1); 16 = @('#F59563', 1); 32 = @('#F67C5F', 1); 64 = @('#F65E3B', 1); 128 = @('#EDCF72', 1); 256 = @('#EDCC61', 1); 512 = @('#EDC850', 1); 1024 = @('#EDC53F', 1); 2048 = @('#EDC22E', 1) }
+function Build-2048 {
+    $GS.t48 = @{ b = New-Object int[] 16; score = 0; over = $false; won = $false; cells = @() }
+    $script:t48Status = Game-Status 'Flèches (ou ZQSD) pour faire glisser les tuiles'
+    $grid = New-Object System.Windows.Controls.Primitives.UniformGrid; $grid.Rows = 4; $grid.Columns = 4; $grid.Width = 280; $grid.Height = 280
+    for ($i = 0; $i -lt 16; $i++) {
+        $cell = New-Object System.Windows.Controls.Border; $cell.CornerRadius = New-Object System.Windows.CornerRadius(10); $cell.Margin = New-Object System.Windows.Thickness(4)
+        $tx = New-TextBlockG '' 26 'Bold'; $tx.HorizontalAlignment = 'Center'; $tx.VerticalAlignment = 'Center'; $cell.Child = $tx
+        $null = $grid.Children.Add($cell); $GS.t48.cells += , $cell
+    }
+    $null = $script:gBody.Children.Add($grid)
+    $best = Get-Best '2048'
+    $script:t48Score = Game-Small "Score 0 · record $(if ($null -ne $best) { [int]$best } else { 0 })"
+    $null = Game-Again 'Nouvelle partie' { Game-Tab '2048' }
+    T48-Spawn; T48-Spawn; T48-Render
+    $script:gameKeys = {
+        param($k)
+        $dir = if (Key-Is $k $KLeft) { 'L' } elseif (Key-Is $k $KRight) { 'R' } elseif (Key-Is $k $KUp) { 'U' } elseif (Key-Is $k $KDown) { 'D' } else { '' }
+        if (-not $dir) { return $false }
+        T48-Move $dir; $true
+    }
+}
+function T48-Spawn {
+    $free = @(0..15 | Where-Object { $GS.t48.b[$_] -eq 0 }); if (-not $free) { return }
+    $GS.t48.b[$free[$rnd.Next($free.Count)]] = $(if ($rnd.Next(10) -eq 0) { 4 } else { 2 })
+}
+function T48-Render {
+    for ($i = 0; $i -lt 16; $i++) {
+        $v = $GS.t48.b[$i]; $cell = $GS.t48.cells[$i]; $col = $T48Colors[$v]; if (-not $col) { $col = @('#3C3A32', 1) }
+        $cell.Background = Br $col[0] $col[1]; $tx = $cell.Child; $tx.Text = $(if ($v) { [string]$v } else { '' })
+        $tx.Foreground = Br $(if ($v -le 4) { '#776E65' } else { '#FFFFFF' }); $tx.FontSize = $(if ($v -ge 1024) { 19 } elseif ($v -ge 128) { 22 } else { 26 })
+    }
+    $best = [math]::Max([double]$GS.t48.score, $(if ($null -ne (Get-Best '2048')) { Get-Best '2048' } else { 0 }))
+    $script:t48Score.Text = "Score $($GS.t48.score) · record $([int]$best)"
+}
+function T48-Move([string]$dir) {
+    $t48 = $GS.t48; if ($t48.over) { return }
+    $tiles = $t48.b; $moved = $false
+    for ($k = 0; $k -lt 4; $k++) {
+        $idx = switch ($dir) { 'L' { @(($k * 4), ($k * 4 + 1), ($k * 4 + 2), ($k * 4 + 3)) } 'R' { @(($k * 4 + 3), ($k * 4 + 2), ($k * 4 + 1), ($k * 4)) } 'U' { @($k, (4 + $k), (8 + $k), (12 + $k)) } default { @((12 + $k), (8 + $k), (4 + $k), $k) } }
+        $vals = @($idx | ForEach-Object { $tiles[$_] } | Where-Object { $_ -ne 0 })
+        $out = New-Object System.Collections.Generic.List[int]; $j = 0
+        while ($j -lt $vals.Count) {
+            if ($j + 1 -lt $vals.Count -and $vals[$j] -eq $vals[$j + 1]) { $nv = $vals[$j] * 2; $out.Add($nv); $t48.score += $nv; if ($nv -eq 2048 -and -not $t48.won) { $t48.won = $true; $script:t48Status.Text = '2048 ! Bravo, tu peux continuer.'; Confetti 40; Reply '2048 !' 'Incroyable' 4 'wow' }; $j += 2 }
+            else { $out.Add($vals[$j]); $j++ }
+        }
+        while ($out.Count -lt 4) { $out.Add(0) }
+        for ($j = 0; $j -lt 4; $j++) { if ($tiles[$idx[$j]] -ne $out[$j]) { $moved = $true; $tiles[$idx[$j]] = $out[$j] } }
+    }
+    if (-not $moved) { return }
+    T48-Spawn; T48-Render
+    # partie finie ?
+    $canMove = @(0..15 | Where-Object { $tiles[$_] -eq 0 }).Count -gt 0
+    if (-not $canMove) { for ($i = 0; $i -lt 16; $i++) { if (($i % 4 -lt 3 -and $tiles[$i] -eq $tiles[$i + 1]) -or ($i -lt 12 -and $tiles[$i] -eq $tiles[$i + 4])) { $canMove = $true; break } } }
+    if (-not $canMove) {
+        $t48.over = $true; $rec = Set-Best '2048' $t48.score
+        $script:t48Status.Text = "Plus de coups possibles ! Score : $($t48.score)" + $(if ($rec) { ' · record !' } else { '' })
+        if ($rec) { Confetti 30 }; T48-Render
+    }
+}
+
+# ---- Pendu ----
+$PenduWords = @('CHAT', 'MAISON', 'MUSIQUE', 'ORDINATEUR', 'CLAVIER', 'GUITARE', 'PLANETE', 'ETOILE', 'GALAXIE', 'FUSEE', 'ROBOT', 'DRAGON', 'CHATEAU', 'FROMAGE', 'BAGUETTE',
+    'CROISSANT', 'MONTAGNE', 'RIVIERE', 'OCEAN', 'BALEINE', 'DAUPHIN', 'PAPILLON', 'TORTUE', 'GIRAFE', 'ELEPHANT', 'KANGOUROU', 'PINGOUIN', 'CHOCOLAT', 'BONBON', 'GATEAU',
+    'VOITURE', 'AVION', 'BATEAU', 'VELO', 'TRAIN', 'HELICOPTERE', 'SOLEIL', 'NUAGE', 'ORAGE', 'ARCENCIEL', 'HIVER', 'PRINTEMPS', 'AUTOMNE', 'VACANCES', 'PLAGE',
+    'FORET', 'JARDIN', 'FENETRE', 'TELEPHONE', 'CAMERA', 'MANETTE', 'CONSOLE', 'PIXEL', 'SORCIER', 'PIRATE', 'TRESOR', 'CHEVALIER', 'PRINCESSE', 'VAMPIRE', 'FANTOME',
+    'CITROUILLE', 'SAPIN', 'CADEAU', 'FLOCON', 'BONHOMME', 'LUNETTES', 'PARAPLUIE', 'BIBLIOTHEQUE', 'DICTIONNAIRE', 'ANANAS', 'FRAMBOISE', 'PASTEQUE', 'SANDWICH', 'PIZZA', 'KARATE')
+function Build-Pendu {
+    Add-ModeRow 'pendu'
+    if ($GS.modes.pendu -eq '2j' -and -not $GS.penduWord2) {
+        $null = Game-Status 'Joueur 1 : écris un mot secret' 15
+        $null = Game-Small 'Joueur 2, ne regarde pas l''écran !'
+        $pbx = New-Object System.Windows.Controls.PasswordBox; $pbx.Height = 40; $pbx.FontSize = 20; $pbx.Margin = New-Object System.Windows.Thickness(0, 14, 0, 8); $pbx.Padding = New-Object System.Windows.Thickness(12, 0, 12, 0)
+        $pbx.VerticalContentAlignment = 'Center'; $pbx.BorderThickness = New-Object System.Windows.Thickness(0); $pbx.Background = Br '#FFFFFF' 0.08; $pbx.Foreground = $textBr; $pbx.CaretBrush = $textBr
+        $script:penduPwd = $pbx; $null = $script:gBody.Children.Add($pbx)
+        $script:penduErr = Game-Small ''
+        $go = { $wd = (Remove-Accents $script:penduPwd.Password).ToUpper() -replace '[^A-Z]', ''
+            if ($wd.Length -lt 2) { $script:penduErr.Text = 'Écris un mot d''au moins 2 lettres.'; return }
+            $GS.penduWord2 = $wd; Game-Tab 'pendu' }
+        $pbx.Add_KeyDown({ param($s2, $e2) if ($e2.Key -eq 'Return') { $e2.Handled = $true; $wd = (Remove-Accents $script:penduPwd.Password).ToUpper() -replace '[^A-Z]', ''
+                if ($wd.Length -lt 2) { $script:penduErr.Text = 'Écris un mot d''au moins 2 lettres.'; return }; $GS.penduWord2 = $wd; Game-Tab 'pendu' } })
+        $null = Game-Again 'Valider le mot' $go
+        $pbx.Focus() | Out-Null
+        return
+    }
+    $word = if ($GS.modes.pendu -eq '2j') { $GS.penduWord2 } else { $PenduWords[$rnd.Next($PenduWords.Count)] }
+    $GS.penduWord2 = $null
+    $GS.pd = @{ word = $word; found = New-Object 'System.Collections.Generic.HashSet[char]'; wrong = 0; over = $false; keys = @{} }
+    $cvs = New-GameCanvas 170 120; $script:penduCv = $cvs
+    $script:penduWord = Game-Status '' 26
+    $script:penduWord.FontFamily = New-Object System.Windows.Media.FontFamily 'Consolas'
+    $script:penduMsg = Game-Small "8 erreurs maximum · tape les lettres au clavier"
+    $kb = New-Object System.Windows.Controls.WrapPanel; $kb.HorizontalAlignment = 'Center'; $kb.Margin = New-Object System.Windows.Thickness(0, 8, 0, 0); $kb.MaxWidth = 340
+    foreach ($ltr in [char[]]'AZERTYUIOPQSDFGHJKLMWXCVBN') {
+        $kbt = New-Object System.Windows.Controls.Border; $kbt.Width = 30; $kbt.Height = 32; $kbt.CornerRadius = New-Object System.Windows.CornerRadius(8); $kbt.Margin = New-Object System.Windows.Thickness(2)
+        $kbt.Background = Br '#FFFFFF' 0.08; $kbt.Cursor = 'Hand'; $kbt.Tag = [string]$ltr
+        $kt = New-TextBlockG ([string]$ltr) 14 'SemiBold'; $kt.HorizontalAlignment = 'Center'; $kt.VerticalAlignment = 'Center'; $kbt.Child = $kt
+        $kbt.Add_MouseLeftButtonUp({ param($s2, $e2) Pendu-Guess ([string]$s2.Tag) })
+        $GS.pd.keys[[string]$ltr] = $kbt; $null = $kb.Children.Add($kbt)
+    }
+    $null = $script:gBody.Children.Add($kb)
+    $null = Game-Again $(if ($GS.modes.pendu -eq '2j') { 'Nouveau mot (joueur 1)' } else { 'Nouveau mot' }) { Game-Tab 'pendu' }
+    Pendu-Render
+    $script:gameKeys = { param($k) if ($k -match '^[A-Z]$') { Pendu-Guess $k; return $true }; $false }
+}
+function Pendu-Render {
+    $pd = $GS.pd
+    $script:penduWord.Text = (($pd.word.ToCharArray() | ForEach-Object { if ($pd.found.Contains($_) -or $pd.over) { [string]$_ } else { '_' } }) -join ' ')
+    $cvs = $script:penduCv; $cvs.Children.Clear()
+    $ln = { param($x1, $y1, $x2, $y2) $l = New-Object System.Windows.Shapes.Line; $l.X1 = $x1; $l.Y1 = $y1; $l.X2 = $x2; $l.Y2 = $y2; $l.Stroke = $textBr; $l.StrokeThickness = 3; $l.StrokeStartLineCap = 'Round'; $l.StrokeEndLineCap = 'Round'; $null = $script:penduCv.Children.Add($l) }
+    $wr = $pd.wrong
+    if ($wr -ge 1) { & $ln 20 110 90 110; & $ln 45 110 45 12 }
+    if ($wr -ge 2) { & $ln 45 12 110 12; & $ln 110 12 110 26 }
+    if ($wr -ge 3) { $hd = New-Object System.Windows.Shapes.Ellipse; $hd.Width = 20; $hd.Height = 20; $hd.Stroke = $textBr; $hd.StrokeThickness = 3; Put $hd 100 26; $null = $cvs.Children.Add($hd) }
+    if ($wr -ge 4) { & $ln 110 46 110 76 }
+    if ($wr -ge 5) { & $ln 110 54 96 68 }
+    if ($wr -ge 6) { & $ln 110 54 124 68 }
+    if ($wr -ge 7) { & $ln 110 76 98 96 }
+    if ($wr -ge 8) { & $ln 110 76 122 96 }
+}
+function Pendu-Guess([string]$ltr) {
+    $pd = $GS.pd; if (-not $pd -or $pd.over) { return }
+    $ch1 = [char]$ltr; $kbt = $pd.keys[$ltr]; if ($kbt -and $kbt.Tag -eq 'used') { return }
+    if ($kbt) { $kbt.Tag = 'used'; $kbt.Cursor = 'Arrow' }
+    if ($pd.word.Contains($ltr)) {
+        $null = $pd.found.Add($ch1); if ($kbt) { $kbt.Background = Br '#4CD964' 0.35 }
+        if (@($pd.word.ToCharArray() | Where-Object { -not $pd.found.Contains($_) }).Count -eq 0) {
+            $pd.over = $true; $script:penduMsg.Text = 'Trouvé ! Bravo.'; Confetti 25
+            Reply 'Trouvé !' $pd.word 4 $(if ($GS.modes.pendu -eq 'nyx') { 'wow' } else { 'happy' })
+        }
+    } else {
+        $pd.wrong++; if ($kbt) { $kbt.Background = Br '#FF4D6D' 0.3; $kbt.Opacity = 0.6 }
+        $script:penduMsg.Text = "$(8 - $pd.wrong) erreur(s) restante(s)"
+        if ($pd.wrong -ge 8) { $pd.over = $true; $script:penduMsg.Text = "Perdu ! Le mot était $($pd.word)."; Reply 'Pendu !' "C'était $($pd.word)" 4 'confused' }
+    }
+    Pendu-Render
+}
+
+# ---- Puissance 4 ----
+function Build-P4 {
+    Add-ModeRow 'p4'
+    if ($GS.modes.p4 -eq 'nyx') { Add-LevelRow 'p4' @(@('facile', 'Facile'), @('normal', 'Normal'), @('difficile', 'Difficile')) }
+    $GS.p4 = @{ b = New-Object char[] 42; turn = 'X'; over = $false; busy = $false }
+    for ($i = 0; $i -lt 42; $i++) { $GS.p4.b[$i] = '.' }
+    $script:p4Status = Game-Status ''
+    $cs = 40; $cvs = New-GameCanvas (7 * $cs + 8) (6 * $cs + 8); $script:p4Cv = $cvs
+    $cvs.Background = Br $T.Accent 0.18; $cvs.Cursor = 'Hand'
+    for ($r = 0; $r -lt 6; $r++) { for ($c = 0; $c -lt 7; $c++) { $hole = New-Object System.Windows.Shapes.Ellipse; $hole.Width = $cs - 8; $hole.Height = $cs - 8; $hole.Fill = Br '#000000' 0.35; Put $hole (4 + $c * $cs + 4) (4 + $r * $cs + 4); $null = $cvs.Children.Add($hole) } }
+    $cvs.Add_MouseLeftButtonUp({ param($s2, $e2) $px = $e2.GetPosition($s2).X; P4-Play ([int][math]::Floor(($px - 4) / 40)) })
+    $script:p4Score = Game-Small ''
+    if (-not $GS.p4score -or $GS.p4mode -ne $GS.modes.p4) { $GS.p4score = @{ X = 0; O = 0 }; $GS.p4mode = $GS.modes.p4 }
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'p4' }
+    P4-Status
+}
+function P4-Names { if ($GS.modes.p4 -eq 'nyx') { @{ X = 'Toi'; O = $T.Name } } else { @{ X = 'Rouge'; O = 'Jaune' } } }
+function P4-Status {
+    $nm = P4-Names
+    if (-not $GS.p4.over) { $script:p4Status.Text = $(if ($GS.modes.p4 -eq 'nyx') { if ($GS.p4.turn -eq 'X') { 'À toi (rouge) : clique sur une colonne' } else { "$($T.Name) réfléchit…" } } else { "Au tour de $($nm[[string]$GS.p4.turn])" }) }
+    $script:p4Score.Text = "$($nm.X) $($GS.p4score.X)  ·  $($nm.O) $($GS.p4score.O)"
+}
+function P4-Win($b, [char]$pl) {
+    for ($r = 0; $r -lt 6; $r++) { for ($c = 0; $c -lt 7; $c++) {
+            foreach ($dv in @(@(0, 1), @(1, 0), @(1, 1), @(1, -1))) {
+                $ok = $true; $cells = @()
+                for ($k = 0; $k -lt 4; $k++) { $rr = $r + $dv[0] * $k; $cc = $c + $dv[1] * $k; if ($rr -lt 0 -or $rr -ge 6 -or $cc -lt 0 -or $cc -ge 7 -or $b[$rr * 7 + $cc] -ne $pl) { $ok = $false; break }; $cells += ($rr * 7 + $cc) }
+                if ($ok) { return , $cells }
+            } } }
+    $null
+}
+function P4-Drop([int]$col, [char]$pl) {
+    $b = $GS.p4.b; $row = -1
+    for ($r = 5; $r -ge 0; $r--) { if ($b[$r * 7 + $col] -eq '.') { $row = $r; break } }
+    if ($row -lt 0) { return $false }
+    $b[$row * 7 + $col] = $pl
+    $disc = New-Object System.Windows.Shapes.Ellipse; $disc.Width = 32; $disc.Height = 32; $disc.Fill = Br $(if ($pl -eq 'X') { '#FF4D6D' } else { '#FFD24A' })
+    Put $disc (8 + $col * 40) (8 + $row * 40); $tf = New-Object System.Windows.Media.TranslateTransform(0, (-40 * ($row + 1))); $disc.RenderTransform = $tf
+    $null = $script:p4Cv.Children.Add($disc)
+    $bo = New-Object System.Windows.Media.Animation.BounceEase; $bo.Bounces = 1; $bo.Bounciness = 4; $bo.EasingMode = 'EaseOut'
+    Anim $tf $P.TY 0 (220 + 45 * $row) $bo
+    $true
+}
+function P4-After([char]$pl) {
+    $win4 = P4-Win $GS.p4.b $pl
+    if ($win4) {
+        $GS.p4.over = $true; $GS.p4score[[string]$pl]++
+        foreach ($ci in $win4) { $hl = New-Object System.Windows.Shapes.Ellipse; $hl.Width = 32; $hl.Height = 32; $hl.Stroke = Br '#FFFFFF'; $hl.StrokeThickness = 3; Put $hl (8 + ($ci % 7) * 40) (8 + [math]::Floor($ci / 7) * 40); $null = $script:p4Cv.Children.Add($hl) }
+        $nm = P4-Names; $script:p4Status.Text = $(if ($GS.modes.p4 -eq 'nyx') { if ($pl -eq 'X') { 'Bravo, tu as gagné !' } else { "$($T.Name) a gagné !" } } else { "$($nm[[string]$pl]) a gagné !" })
+        if ($GS.modes.p4 -eq 'nyx') { Reply $(if ($pl -eq 'X') { 'Bien joué !' } else { 'Puissance 4 !' }) 'Une revanche ?' 4 $(if ($pl -eq 'X') { 'wow' } else { 'happy' }) }
+        if ($pl -eq 'X' -or $GS.modes.p4 -eq '2j') { Confetti 25 }
+        P4-Status; return $true
+    }
+    if (-not ($GS.p4.b -contains [char]'.')) { $GS.p4.over = $true; $script:p4Status.Text = 'Match nul !'; P4-Status; return $true }
+    $false
+}
+function P4-Play([int]$col) {
+    $p4 = $GS.p4; if ($p4.over -or $p4.busy -or $col -lt 0 -or $col -gt 6) { return }
+    if ($GS.modes.p4 -eq 'nyx' -and $p4.turn -ne 'X') { return }
+    if (-not (P4-Drop $col $p4.turn)) { return }
+    if (P4-After $p4.turn) { return }
+    $p4.turn = if ($p4.turn -eq 'X') { [char]'O' } else { [char]'X' }
+    P4-Status
+    if ($GS.modes.p4 -eq 'nyx') {
+        $p4.busy = $true
+        $t2 = New-Object System.Windows.Threading.DispatcherTimer; $t2.Interval = [TimeSpan]::FromMilliseconds(450 + $rnd.Next(300))
+        $t2.Add_Tick({ param($s2, $e2) $s2.Stop()
+                if (-not $GS.p4 -or $GS.p4.over) { return }
+                $depth = switch ($GS.lv.p4) { 'facile' { 2 } 'difficile' { 7 } default { 4 } }
+                $mv = -1
+                if ($GS.lv.p4 -eq 'facile' -and $rnd.Next(10) -lt 3) { $free = @(0..6 | Where-Object { $GS.p4.b[$_] -eq '.' }); $mv = $free[$rnd.Next($free.Count)] }
+                else { $mv = [NyxC4]::Best((-join $GS.p4.b), $depth) }
+                $null = P4-Drop $mv ([char]'O'); $GS.p4.busy = $false
+                if (P4-After ([char]'O')) { return }
+                $GS.p4.turn = [char]'X'; P4-Status })
+        $t2.Start()
+    }
+}
+
+# ---- Bataille navale ----
+$NavalShips = @(4, 3, 3, 2, 2)
+function New-Fleet {
+    # ship[i] = numéro du bateau (0 = eau) ; cells[id] = cases du bateau ; left[id] = cases encore intactes
+    $fl = @{ ship = New-Object int[] 64; shot = New-Object bool[] 64; hits = 0; cells = @{}; left = @{} }
+    $id = 1
+    foreach ($len in $NavalShips) {
+        for ($try = 0; $try -lt 500; $try++) {
+            $hz = $rnd.Next(2) -eq 0
+            $x0 = $rnd.Next($(if ($hz) { 9 - $len } else { 8 })); $y0 = $rnd.Next($(if ($hz) { 8 } else { 9 - $len }))
+            $cl = New-Object System.Collections.Generic.List[int]; $free = $true
+            for ($k = 0; $k -lt $len; $k++) { $ix = if ($hz) { $y0 * 8 + $x0 + $k } else { ($y0 + $k) * 8 + $x0 }; if ($fl.ship[$ix] -ne 0) { $free = $false; break }; $cl.Add($ix) }
+            if ($free) { foreach ($ix in $cl) { $fl.ship[$ix] = $id }; $fl.cells[$id] = $cl; $fl.left[$id] = $len; break }
+        }
+        $id++
+    }
+    $fl
+}
+function Build-Naval {
+    Add-ModeRow 'naval'
+    $GS.nv = @{ fleets = @((New-Fleet), (New-Fleet)); turn = 0; over = $false; busy = $false; grids = @(); ai = New-Object System.Collections.Generic.List[int] }
+    $script:nvStatus = Game-Status ''
+    $row = New-Object System.Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'
+    $names = if ($GS.modes.naval -eq 'nyx') { @('Ta flotte', "Flotte de $($T.Name)") } else { @('Flotte du joueur 1', 'Flotte du joueur 2') }
+    for ($fi = 0; $fi -lt 2; $fi++) {
+        $col = New-Object System.Windows.Controls.StackPanel; $col.Margin = New-Object System.Windows.Thickness(8, 0, 8, 0)
+        $lb = New-TextBlockG $names[$fi] 12 'SemiBold' $subBr; $lb.HorizontalAlignment = 'Center'; $lb.Margin = New-Object System.Windows.Thickness(0, 0, 0, 4); $null = $col.Children.Add($lb)
+        $grid = New-Object System.Windows.Controls.Primitives.UniformGrid; $grid.Rows = 8; $grid.Columns = 8; $grid.Width = 152; $grid.Height = 152
+        $cellsF = New-Object System.Collections.Generic.List[object]
+        for ($i = 0; $i -lt 64; $i++) {
+            $cell = New-Object System.Windows.Controls.Border; $cell.CornerRadius = New-Object System.Windows.CornerRadius(3); $cell.Margin = New-Object System.Windows.Thickness(1); $cell.Tag = "$fi|$i"
+            $tx = New-TextBlockG '' 11 'Bold'; $tx.HorizontalAlignment = 'Center'; $tx.VerticalAlignment = 'Center'; $cell.Child = $tx
+            $cell.Add_MouseLeftButtonUp({ param($s2, $e2)
+                    try { $pr = ([string]$s2.Tag).Split('|'); Naval-Shoot ([int]$pr[0]) ([int]$pr[1]) $false }
+                    catch { Log "Bataille navale : $_ $($_.ScriptStackTrace)"; $script:nvStatus.Text = "Oups : $_" } })
+            $null = $grid.Children.Add($cell); $cellsF.Add($cell)
+        }
+        $GS.nv.grids += , $cellsF
+        $null = $col.Children.Add($grid); $null = $row.Children.Add($col)
+    }
+    $null = $script:gBody.Children.Add($row)
+    $null = Game-Small 'Bateaux : 4, 3, 3, 2 et 2 cases. Un tir chacun son tour.'
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'naval' }
+    for ($fi = 0; $fi -lt 2; $fi++) { for ($i = 0; $i -lt 64; $i++) { Naval-Show $fi $i } }
+    Naval-Status
+}
+function Naval-Status {
+    $nv = $GS.nv; if ($nv.over) { return }
+    $tgt = 1 - $nv.turn
+    $script:nvStatus.Text = if ($GS.modes.naval -eq 'nyx') { if ($nv.turn -eq 0) { "À toi : tire sur la flotte de $($T.Name) (à droite)" } else { "$($T.Name) vise…" } } else { "Joueur $($nv.turn + 1) : tire sur la flotte du joueur $(2 - $nv.turn)" }
+    for ($fi = 0; $fi -lt 2; $fi++) {
+        $clickable = $fi -eq $tgt -and -not ($GS.modes.naval -eq 'nyx' -and $nv.turn -eq 1)
+        foreach ($cell in $nv.grids[$fi]) { $cell.Cursor = $(if ($clickable) { 'Hand' } else { 'Arrow' }) }
+    }
+}
+function Naval-Show([int]$fi, [int]$ci) {
+    $flt = $GS.nv.fleets[$fi]; $cell = $GS.nv.grids[$fi][$ci]; $tx = $cell.Child
+    $own = $GS.modes.naval -eq 'nyx' -and $fi -eq 0
+    $shipId = $flt.ship[$ci]
+    if ($flt.shot[$ci] -and $shipId) {
+        $isSunk = $flt.left[$shipId] -le 0
+        $cell.Background = Br '#FF4D6D' $(if ($isSunk) { 0.9 } else { 0.5 }); $tx.Text = [string][char]0x2715; $tx.Foreground = Br '#FFFFFF'
+    } elseif ($flt.shot[$ci]) { $cell.Background = Br '#FFFFFF' 0.03; $tx.Text = [string][char]0x2022; $tx.Foreground = $subBr }
+    elseif ($own -and $shipId) { $cell.Background = Br $T.Accent 0.45; $tx.Text = '' }
+    else { $cell.Background = Br '#5AA9FF' 0.14; $tx.Text = '' }
+}
+function Naval-Shoot([int]$fi, [int]$ci, [bool]$byNyx) {
+    $nv = $GS.nv; if (-not $nv -or $nv.over) { return $false }
+    if (-not $byNyx) { if ($fi -ne (1 - $nv.turn) -or ($GS.modes.naval -eq 'nyx' -and $nv.turn -ne 0) -or $nv.busy) { return $false } }
+    $flt = $nv.fleets[$fi]; if ($flt.shot[$ci]) { return $false }
+    $flt.shot[$ci] = $true; $shipId = $flt.ship[$ci]
+    if ($shipId) {
+        $flt.hits++; $flt.left[$shipId] = $flt.left[$shipId] - 1
+        $isSunk = $flt.left[$shipId] -le 0
+        if ($isSunk) { foreach ($sc in $flt.cells[$shipId]) { Naval-Show $fi $sc } } else { Naval-Show $fi $ci }
+        if ($byNyx) { if ($isSunk) { foreach ($sc in $flt.cells[$shipId]) { $null = $nv.ai.Remove($sc) } } else { $nv.ai.Add($ci) } }
+        $msg = if ($isSunk) { 'Coulé !' } else { 'Touché !' }
+    } else { Naval-Show $fi $ci; $msg = 'Dans l''eau.' }
+    if ($flt.hits -ge 14) {
+        $nv.over = $true
+        $script:nvStatus.Text = if ($GS.modes.naval -eq 'nyx') { if ($byNyx) { "$($T.Name) a coulé toute ta flotte !" } else { 'Bravo, toute la flotte est coulée !' } } else { "Le joueur $($nv.turn + 1) a gagné !" }
+        for ($ff = 0; $ff -lt 2; $ff++) { for ($k = 0; $k -lt 64; $k++) { if ($nv.fleets[$ff].ship[$k] -and -not $nv.fleets[$ff].shot[$k]) { $nv.grids[$ff][$k].Background = Br $T.Accent 0.3 } } }
+        if (-not $byNyx) { Confetti 30 }
+        if ($GS.modes.naval -eq 'nyx') { Reply $(if ($byNyx) { 'Victoire navale !' } else { 'Bien visé !' }) 'Une revanche ?' 4 $(if ($byNyx) { 'happy' } else { 'wow' }) }
+        return $true
+    }
+    $nv.turn = 1 - $nv.turn; Naval-Status
+    $script:nvStatus.Text = "$msg  " + $script:nvStatus.Text
+    if ($GS.modes.naval -eq 'nyx' -and $nv.turn -eq 1) {
+        $nv.busy = $true
+        $t2 = New-Object System.Windows.Threading.DispatcherTimer; $t2.Interval = [TimeSpan]::FromMilliseconds(600 + $rnd.Next(400))
+        $t2.Add_Tick({ param($s2, $e2) $s2.Stop(); Naval-NyxTurn })
+        $t2.Start()
+    }
+    $true
+}
+function Naval-NyxTurn {
+    $nv = $GS.nv; if (-not $nv -or $nv.over) { return }
+    try {
+        $nv.busy = $false
+        $pick = [int](Naval-AiPick)
+        if (-not (Naval-Shoot 0 $pick $true)) {
+            # sécurité : si le coup choisi n'est pas valide, Nyx tire sur la première case libre
+            for ($k = 0; $k -lt 64; $k++) { if (-not $nv.fleets[0].shot[$k]) { $null = Naval-Shoot 0 $k $true; break } }
+        }
+    } catch {
+        Log "Bataille navale (Nyx) : $_ $($_.ScriptStackTrace)"
+        $nv.busy = $false; $nv.turn = 0; Naval-Status
+    }
+}
+function Naval-AiPick {
+    # chasse : autour des touches non coulées, sinon au hasard en damier
+    $flt = $GS.nv.fleets[0]; $hitList = @($GS.nv.ai)
+    $cand = New-Object System.Collections.Generic.List[int]
+    if ($hitList.Count -ge 2) {
+        $hz = [math]::Floor($hitList[0] / 8) -eq [math]::Floor($hitList[1] / 8)
+        foreach ($h in $hitList) {
+            $hx = $h % 8; $hy = [math]::Floor($h / 8)
+            $nbs = if ($hz) { @(($hx - 1), $hy, ($hx + 1), $hy) } else { @($hx, ($hy - 1), $hx, ($hy + 1)) }
+            for ($q = 0; $q -lt 4; $q += 2) { $nx = $nbs[$q]; $ny = $nbs[$q + 1]; if ($nx -ge 0 -and $nx -lt 8 -and $ny -ge 0 -and $ny -lt 8) { $ix = $ny * 8 + $nx; if (-not $flt.shot[$ix]) { $cand.Add($ix) } } }
+        }
+    }
+    if ($cand.Count -eq 0 -and $hitList.Count -ge 1) {
+        foreach ($h in $hitList) {
+            $hx = $h % 8; $hy = [math]::Floor($h / 8)
+            $nbs = @(($hx - 1), $hy, ($hx + 1), $hy, $hx, ($hy - 1), $hx, ($hy + 1))
+            for ($q = 0; $q -lt 8; $q += 2) { $nx = $nbs[$q]; $ny = $nbs[$q + 1]; if ($nx -ge 0 -and $nx -lt 8 -and $ny -ge 0 -and $ny -lt 8) { $ix = $ny * 8 + $nx; if (-not $flt.shot[$ix]) { $cand.Add($ix) } } }
+        }
+    }
+    if ($cand.Count -gt 0) { return $cand[$rnd.Next($cand.Count)] }
+    $freeL = New-Object System.Collections.Generic.List[int]
+    for ($k = 0; $k -lt 64; $k++) { if (-not $flt.shot[$k] -and ((($k % 8) + [math]::Floor($k / 8)) % 2 -eq 0)) { $freeL.Add($k) } }
+    if ($freeL.Count -eq 0) { for ($k = 0; $k -lt 64; $k++) { if (-not $flt.shot[$k]) { $freeL.Add($k) } } }
+    $freeL[$rnd.Next($freeL.Count)]
+}
+
+# ---- Pong ----
+function Build-Pong {
+    Add-ModeRow 'pong'
+    if ($GS.modes.pong -eq 'nyx') { Add-LevelRow 'pong' @(@('facile', 'Facile'), @('normal', 'Normal'), @('difficile', 'Difficile')) }
+    $script:pgStatus = Game-Status 'Espace pour lancer'
+    $cvs = New-GameCanvas 340 210
+    $mid = New-Object System.Windows.Shapes.Line; $mid.X1 = 170; $mid.X2 = 170; $mid.Y1 = 0; $mid.Y2 = 210; $mid.Stroke = Br '#FFFFFF' 0.15; $mid.StrokeThickness = 2; $mid.StrokeDashArray = (Dash-Array 4 4); $null = $cvs.Children.Add($mid)
+    $sl = New-TextBlockG '0' 28 'Bold' (Br '#FFFFFF' 0.25); Put $sl 130 6; $null = $cvs.Children.Add($sl)
+    $sr = New-TextBlockG '0' 28 'Bold' (Br '#FFFFFF' 0.25); Put $sr 194 6; $null = $cvs.Children.Add($sr)
+    $pl = New-Rect 7 44 $accent 3.5; $null = $cvs.Children.Add($pl)
+    $pr = New-Rect 7 44 $(if ($GS.modes.pong -eq 'nyx') { Br '#FFFFFF' 0.9 } else { Br '#FFD24A' }) 3.5; $null = $cvs.Children.Add($pr)
+    $ball = New-Object System.Windows.Shapes.Ellipse; $ball.Width = 9; $ball.Height = 9; $ball.Fill = Br '#FFFFFF'; $null = $cvs.Children.Add($ball)
+    $GS.pg = @{ ly = 83; ry = 83; bx = 165; by = 100; vx = 0; vy = 0; sl = 0; sr = 0; run = $false; over = $false; serve = 1; sw = [System.Diagnostics.Stopwatch]::StartNew(); last = 0.0; aiErr = 0.0
+        elL = $pl; elR = $pr; elB = $ball; txL = $sl; txR = $sr }
+    $null = Game-Small $(if ($GS.modes.pong -eq 'nyx') { 'Z/W et S (ou flèches) pour ta raquette · 7 points pour gagner' } else { 'Gauche : Z/W et S · Droite : flèches · 7 points pour gagner' })
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'pong' }
+    Pong-Draw
+    $script:gameKeys = { param($k)
+        if ($k -eq 'Space') { if ($GS.pg.over) { Game-Tab 'pong' } elseif (-not $GS.pg.run) { Pong-Serve }; return $true }
+        (Key-Is $k @('Up', 'Down', 'W', 'Z', 'S')) }
+    Game-Loop 15 { Pong-Tick }
+}
+function Pong-Draw { $pg = $GS.pg; Put $pg.elL 10 $pg.ly; Put $pg.elR 323 $pg.ry; Put $pg.elB ($pg.bx - 4.5) ($pg.by - 4.5) }
+function Pong-Serve {
+    $pg = $GS.pg; $pg.bx = 170; $pg.by = 105; $ang = ($rnd.NextDouble() - 0.5) * 0.9
+    $pg.vx = 230 * [math]::Cos($ang) * $pg.serve; $pg.vy = 230 * [math]::Sin($ang); $pg.run = $true; $script:pgStatus.Text = ''
+}
+function Pong-Tick {
+    $pg = $GS.pg; if (-not $pg) { return }
+    $now = $pg.sw.Elapsed.TotalSeconds; $dt = [math]::Min(0.05, $now - $pg.last); $pg.last = $now
+    $kd = $script:keysDown; $sp = 300 * $dt
+    $two = $GS.modes.pong -eq '2j'
+    $up = $kd.Contains('W') -or $kd.Contains('Z') -or (-not $two -and $kd.Contains('Up')); $dn = $kd.Contains('S') -or (-not $two -and $kd.Contains('Down'))
+    if ($up) { $pg.ly -= $sp }; if ($dn) { $pg.ly += $sp }
+    if ($two) { if ($kd.Contains('Up')) { $pg.ry -= $sp }; if ($kd.Contains('Down')) { $pg.ry += $sp } }
+    elseif ($pg.run) {
+        # Nyx suit la balle, avec une vitesse et une précision selon le niveau
+        $aiSp = switch ($GS.lv.pong) { 'facile' { 150 } 'difficile' { 330 } default { 220 } }
+        $target = if ($pg.vx -gt 0) { $pg.by + $pg.aiErr } else { 105 }
+        $dy = $target - ($pg.ry + 22); $mv = [math]::Min([math]::Abs($dy), $aiSp * $dt); $pg.ry += [math]::Sign($dy) * $mv
+    }
+    $pg.ly = [math]::Max(0, [math]::Min(166, $pg.ly)); $pg.ry = [math]::Max(0, [math]::Min(166, $pg.ry))
+    if ($pg.run) {
+        $pg.bx += $pg.vx * $dt; $pg.by += $pg.vy * $dt
+        if ($pg.by -lt 4.5) { $pg.by = 4.5; $pg.vy = [math]::Abs($pg.vy) }
+        if ($pg.by -gt 205.5) { $pg.by = 205.5; $pg.vy = - [math]::Abs($pg.vy) }
+        foreach ($side in 'L', 'R') {
+            $px = if ($side -eq 'L') { 17 } else { 323 }; $py = if ($side -eq 'L') { $pg.ly } else { $pg.ry }
+            $hit = if ($side -eq 'L') { $pg.vx -lt 0 -and $pg.bx - 4.5 -le $px -and $pg.bx -gt 8 } else { $pg.vx -gt 0 -and $pg.bx + 4.5 -ge $px -and $pg.bx -lt 332 }
+            if ($hit -and $pg.by -ge $py - 4 -and $pg.by -le $py + 48) {
+                $off = (($pg.by - ($py + 22)) / 26); $spd = [math]::Min(560, [math]::Sqrt($pg.vx * $pg.vx + $pg.vy * $pg.vy) * 1.06)
+                $ang = $off * 1.0; $dir = if ($side -eq 'L') { 1 } else { -1 }
+                $pg.vx = $dir * $spd * [math]::Cos($ang); $pg.vy = $spd * [math]::Sin($ang)
+                $pg.bx = $px + $dir * 4.6
+                $pg.aiErr = ($rnd.NextDouble() - 0.5) * $(switch ($GS.lv.pong) { 'facile' { 70 } 'difficile' { 14 } default { 40 } })
+            }
+        }
+        if ($pg.bx -lt -10 -or $pg.bx -gt 350) {
+            if ($pg.bx -lt 0) { $pg.sr++; $pg.serve = -1 } else { $pg.sl++; $pg.serve = 1 }
+            $pg.txL.Text = [string]$pg.sl; $pg.txR.Text = [string]$pg.sr; $pg.run = $false; $pg.bx = 170; $pg.by = 105
+            if ($pg.sl -ge 7 -or $pg.sr -ge 7) {
+                $pg.over = $true; $leftWon = $pg.sl -ge 7
+                $script:pgStatus.Text = $(if ($two) { if ($leftWon) { 'Le joueur de gauche gagne !' } else { 'Le joueur de droite gagne !' } } elseif ($leftWon) { 'Tu as gagné !' } else { "$($T.Name) a gagné !" }) + '  ·  Espace pour rejouer'
+                if ($leftWon -or $two) { Confetti 25 }
+                if (-not $two) { Reply $(if ($leftWon) { 'Bien joué !' } else { 'Gagné !' }) 'Une revanche ?' 4 $(if ($leftWon) { 'wow' } else { 'happy' }) }
+            } else { $script:pgStatus.Text = 'Espace pour relancer' }
+        }
+    }
+    Pong-Draw
+}
+
+# ---- Snake ----
+function Build-Snake {
+    $script:snStatus = Game-Status 'Espace pour commencer · flèches ou ZQSD'
+    $cvs = New-GameCanvas 324 252; $script:snCv = $cvs
+    $best = Get-Best 'snake'
+    $script:snScore = Game-Small "Score 0 · record $(if ($null -ne $best) { [int]$best } else { 0 })"
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'snake' }
+    $GS.sn = @{ body = New-Object System.Collections.Generic.List[int]; rects = New-Object System.Collections.Generic.List[object]; dir = 'R'; next = 'R'; food = -1; foodEl = $null; score = 0; over = $false; run = $false; ms = 130 }
+    foreach ($ix in @((7 * 18 + 6), (7 * 18 + 5), (7 * 18 + 4))) { $GS.sn.body.Add($ix); $rc = New-Rect 16 16 (Br $T.Accent 0.75) 4; $null = $cvs.Children.Add($rc); $GS.sn.rects.Add($rc) }
+    $fe = New-Object System.Windows.Shapes.Ellipse; $fe.Width = 12; $fe.Height = 12; $fe.Fill = Br '#FF4D6D'; $null = $cvs.Children.Add($fe); $GS.sn.foodEl = $fe
+    Snake-Food; Snake-Draw
+    $script:gameKeys = { param($k)
+        $sn = $GS.sn
+        if ($k -eq 'Space') { if ($sn.over) { Game-Tab 'snake' } elseif (-not $sn.run) { $sn.run = $true; $script:snStatus.Text = ''; Game-Loop $sn.ms { Snake-Step } }; return $true }
+        $nd = if (Key-Is $k $KLeft) { 'L' } elseif (Key-Is $k $KRight) { 'R' } elseif (Key-Is $k $KUp) { 'U' } elseif (Key-Is $k $KDown) { 'D' } else { '' }
+        if (-not $nd) { return $false }
+        $opp = @{ L = 'R'; R = 'L'; U = 'D'; D = 'U' }
+        if ($opp[$nd] -ne $sn.dir) { $sn.next = $nd }
+        if (-not $sn.run -and -not $sn.over) { $sn.run = $true; $script:snStatus.Text = ''; Game-Loop $sn.ms { Snake-Step } }
+        $true }
+}
+function Snake-Food {
+    $sn = $GS.sn; do { $fi = $rnd.Next(18 * 14) } while ($sn.body.Contains($fi))
+    $sn.food = $fi; Put $sn.foodEl (($fi % 18) * 18 + 3) ([math]::Floor($fi / 18) * 18 + 3)
+}
+function Snake-Draw {
+    $sn = $GS.sn
+    for ($k = 0; $k -lt $sn.body.Count; $k++) { $ix = $sn.body[$k]; Put $sn.rects[$k] (($ix % 18) * 18 + 1) ([math]::Floor($ix / 18) * 18 + 1) }
+}
+function Snake-Step {
+    $sn = $GS.sn; if (-not $sn -or $sn.over) { return }
+    $sn.dir = $sn.next; $hd = $sn.body[0]; $hx = $hd % 18; $hy = [math]::Floor($hd / 18)
+    switch ($sn.dir) { 'L' { $hx-- } 'R' { $hx++ } 'U' { $hy-- } 'D' { $hy++ } }
+    $nh = $hy * 18 + $hx
+    if ($hx -lt 0 -or $hx -ge 18 -or $hy -lt 0 -or $hy -ge 14 -or ($sn.body.Contains($nh) -and $nh -ne $sn.body[$sn.body.Count - 1])) {
+        $sn.over = $true; Game-StopLoop
+        $rec = Set-Best 'snake' $sn.score
+        $script:snStatus.Text = "Perdu ! Score : $($sn.score)" + $(if ($rec) { ' · record !' } else { '' }) + '  ·  Espace pour rejouer'
+        foreach ($rc in $sn.rects) { $rc.Fill = Br '#FF4D6D' 0.6 }
+        if ($rec -and $sn.score -gt 0) { Confetti 25 }
+        return
+    }
+    if ($nh -eq $sn.food) {
+        $sn.body.Insert(0, $nh); $rc = New-Rect 16 16 (Br $T.Accent 0.75) 4; $null = $script:snCv.Children.Add($rc); $sn.rects.Insert(0, $rc)
+        $sn.score++; $sn.ms = [math]::Max(60, $sn.ms - 3); if ($GS.loop) { $GS.loop.Interval = [TimeSpan]::FromMilliseconds($sn.ms) }
+        $best = Get-Best 'snake'; $script:snScore.Text = "Score $($sn.score) · record $([int][math]::Max($sn.score, $(if ($null -ne $best) { $best } else { 0 })))"
+        Snake-Food
+    } else {
+        $sn.body.RemoveAt($sn.body.Count - 1); $sn.body.Insert(0, $nh)
+        $tail = $sn.rects[$sn.rects.Count - 1]; $sn.rects.RemoveAt($sn.rects.Count - 1); $sn.rects.Insert(0, $tail)
+    }
+    $sn.rects[0].Fill = $accent; if ($sn.rects.Count -gt 1) { $sn.rects[1].Fill = Br $T.Accent 0.75 }
+    Put $sn.rects[0] (($nh % 18) * 18 + 1) ([math]::Floor($nh / 18) * 18 + 1)
+}
+
+# ---- Tetris ----
+$TetPieces = @(
+    @{ n = 4; c = '#2FE6FF'; p = @(@(0, 1), @(1, 1), @(2, 1), @(3, 1)) },
+    @{ n = 2; c = '#FFD24A'; p = @(@(0, 0), @(1, 0), @(0, 1), @(1, 1)) },
+    @{ n = 3; c = '#B46BFF'; p = @(@(1, 0), @(0, 1), @(1, 1), @(2, 1)) },
+    @{ n = 3; c = '#4CD964'; p = @(@(1, 0), @(2, 0), @(0, 1), @(1, 1)) },
+    @{ n = 3; c = '#FF4D6D'; p = @(@(0, 0), @(1, 0), @(1, 1), @(2, 1)) },
+    @{ n = 3; c = '#5AA9FF'; p = @(@(0, 0), @(0, 1), @(1, 1), @(2, 1)) },
+    @{ n = 3; c = '#FF9F43'; p = @(@(2, 0), @(0, 1), @(1, 1), @(2, 1)) })
+function Build-Tetris {
+    $script:ttStatus = Game-Status 'Espace pour commencer'
+    $row = New-Object System.Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.HorizontalAlignment = 'Center'
+    $frm = New-Object System.Windows.Controls.Border; $frm.Width = 144; $frm.Height = 284; $frm.CornerRadius = New-Object System.Windows.CornerRadius(8); $frm.Background = Br '#FFFFFF' 0.05; $frm.BorderBrush = Br '#FFFFFF' 0.12; $frm.BorderThickness = New-Object System.Windows.Thickness(1)
+    $cvs = New-Object System.Windows.Controls.Canvas; $cvs.Width = 140; $cvs.Height = 280; $cvs.Margin = New-Object System.Windows.Thickness(1); $frm.Child = $cvs; $null = $row.Children.Add($frm)
+    $side = New-Object System.Windows.Controls.StackPanel; $side.Margin = New-Object System.Windows.Thickness(16, 0, 0, 0); $side.Width = 120
+    $null = $side.Children.Add((New-TextBlockG 'Suivante' 12 'SemiBold' $subBr))
+    $nx = New-Object System.Windows.Controls.Canvas; $nx.Width = 56; $nx.Height = 40; $nx.Margin = New-Object System.Windows.Thickness(0, 6, 0, 14); $null = $side.Children.Add($nx)
+    $info = New-TextBlockG '' 13 'Normal'; $null = $side.Children.Add($info); $script:ttInfo = $info
+    $help = New-TextBlockG "$([char]0x2190) $([char]0x2192) déplacer`n$([char]0x2191) tourner`n$([char]0x2193) descendre`nEspace : tout en bas`nP : pause" 11 'Normal' $subBr; $help.Margin = New-Object System.Windows.Thickness(0, 14, 0, 0); $null = $side.Children.Add($help)
+    $null = $row.Children.Add($side); $null = $script:gBody.Children.Add($row)
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'tetris' }
+    $cells = @(); for ($i = 0; $i -lt 200; $i++) { $rc = New-Rect 13 13 (Br '#FFFFFF' 0.04) 2.5; Put $rc (($i % 10) * 14) ([math]::Floor($i / 10) * 14); $null = $cvs.Children.Add($rc); $cells += , $rc }
+    $GS.tt = @{ grid = New-Object int[] 200; shown = New-Object int[] 200; cells = $cells; cur = $null; next = $rnd.Next(7); score = 0; lines = 0; level = 1; over = $false; run = $false; pause = $false; nxCv = $nx }
+    for ($i = 0; $i -lt 200; $i++) { $GS.tt.shown[$i] = -1 }
+    Tet-Spawn; Tet-Render
+    $script:gameKeys = { param($k)
+        $tt = $GS.tt
+        if (-not $tt.run) { if ($k -eq 'Space' -or $k -eq 'Return') { if ($tt.over) { Game-Tab 'tetris' } else { $tt.run = $true; $script:ttStatus.Text = ''; Tet-Speed } ; return $true }; return $false }
+        if ($k -eq 'P') { $tt.pause = -not $tt.pause; $script:ttStatus.Text = $(if ($tt.pause) { 'Pause' } else { '' }); return $true }
+        if ($tt.pause -or $tt.over) { return $false }
+        if (Key-Is $k $KLeft) { $null = Tet-Try (-1) 0 $false }
+        elseif (Key-Is $k $KRight) { $null = Tet-Try 1 0 $false }
+        elseif (Key-Is $k $KUp) { Tet-Rotate }
+        elseif (Key-Is $k $KDown) { if (Tet-Try 0 1 $false) { $tt.score++ } }
+        elseif ($k -eq 'Space') { while (Tet-Try 0 1 $false) { $tt.score += 2 }; Tet-Lock; if ($tt.over) { return $true } }
+        else { return $false }
+        Tet-Render; $true }
+}
+function Tet-Cells($cur) { foreach ($pt2 in $cur.p) { , @(($cur.x + $pt2[0]), ($cur.y + $pt2[1])) } }
+function Tet-Fits($cur) {
+    foreach ($pt2 in $cur.p) { $x = $cur.x + $pt2[0]; $y = $cur.y + $pt2[1]; if ($x -lt 0 -or $x -ge 10 -or $y -ge 20) { return $false }; if ($y -ge 0 -and $GS.tt.grid[$y * 10 + $x] -ne 0) { return $false } }
+    $true
+}
+function Tet-Spawn {
+    $tt = $GS.tt; $k = $tt.next; $tt.next = $rnd.Next(7); $pc = $TetPieces[$k]
+    # la pièce apparaît dans la grille (le I a sa ligne pleine en haut)
+    $tt.cur = @{ k = $k; n = $pc.n; p = @($pc.p | ForEach-Object { , @($_[0], $_[1]) }); x = $(if ($pc.n -eq 2) { 4 } else { 3 }); y = $(if ($pc.n -eq 4) { -1 } else { 0 }) }
+    if (-not (Tet-Fits $tt.cur)) { Tet-GameOver }
+    # aperçu de la pièce suivante
+    $nxp = $TetPieces[$tt.next]; $tt.nxCv.Children.Clear()
+    foreach ($pt2 in $nxp.p) { $rc = New-Rect 12 12 (Br $nxp.c) 2.5; Put $rc ($pt2[0] * 13) ($pt2[1] * 13); $null = $tt.nxCv.Children.Add($rc) }
+}
+function Tet-GameOver {
+    $tt = $GS.tt; if ($tt.over) { return }
+    $tt.over = $true; $tt.run = $false; Game-StopLoop
+    if ($true) {
+        $rec = Set-Best 'tetris' $tt.score
+        $script:ttStatus.Text = "Partie finie ! Score : $($tt.score)" + $(if ($rec) { ' · record !' } else { '' }) + '  ·  Espace pour rejouer'
+        if ($rec -and $tt.score -gt 0) { Confetti 30 }
+        Tet-Render
+    }
+}
+function Tet-Try([int]$dx, [int]$dy, [bool]$rot) {
+    $cur = $GS.tt.cur; $cand = @{ k = $cur.k; n = $cur.n; p = $cur.p; x = $cur.x + $dx; y = $cur.y + $dy }
+    if (Tet-Fits $cand) { $GS.tt.cur = $cand; return $true }
+    $false
+}
+function Tet-Rotate {
+    $cur = $GS.tt.cur; if ($cur.n -eq 2) { return }
+    $np = @($cur.p | ForEach-Object { , @(($cur.n - 1 - $_[1]), $_[0]) })
+    foreach ($kick in 0, -1, 1, -2, 2) { $cand = @{ k = $cur.k; n = $cur.n; p = $np; x = $cur.x + $kick; y = $cur.y }; if (Tet-Fits $cand) { $GS.tt.cur = $cand; return } }
+}
+function Tet-Lock {
+    $tt = $GS.tt; $outTop = $false
+    foreach ($c2 in (Tet-Cells $tt.cur)) { if ($c2[1] -ge 0) { $tt.grid[$c2[1] * 10 + $c2[0]] = $tt.cur.k + 1 } else { $outTop = $true } }
+    if ($outTop) { Tet-GameOver; return }
+    $cleared = 0
+    for ($y = 19; $y -ge 0; $y--) {
+        $full = $true; for ($x = 0; $x -lt 10; $x++) { if ($tt.grid[$y * 10 + $x] -eq 0) { $full = $false; break } }
+        if ($full) {
+            for ($yy = $y; $yy -gt 0; $yy--) { for ($x = 0; $x -lt 10; $x++) { $tt.grid[$yy * 10 + $x] = $tt.grid[($yy - 1) * 10 + $x] } }
+            for ($x = 0; $x -lt 10; $x++) { $tt.grid[$x] = 0 }
+            $cleared++; $y++
+        }
+    }
+    if ($cleared) {
+        $tt.lines += $cleared; $tt.score += @(0, 100, 300, 500, 800)[$cleared] * $tt.level
+        $nl = [math]::Floor($tt.lines / 10) + 1; if ($nl -ne $tt.level) { $tt.level = $nl; Tet-Speed }
+        if ($cleared -eq 4) { Reply 'Tetris !' '4 lignes d''un coup' 3 'wow' }
+    }
+    Tet-Spawn
+}
+function Tet-Speed { Game-Loop ([int][math]::Max(90, 700 - ($GS.tt.level - 1) * 60)) { Tet-Step } }
+function Tet-Step {
+    $tt = $GS.tt; if (-not $tt -or -not $tt.run -or $tt.pause -or $tt.over) { return }
+    if (-not (Tet-Try 0 1 $false)) { Tet-Lock }
+    if (-not $tt.over) { Tet-Render }
+}
+function Tet-Render {
+    $tt = $GS.tt; $want = [int[]]$tt.grid.Clone()
+    if ($tt.cur -and -not $tt.over) { foreach ($c2 in (Tet-Cells $tt.cur)) { if ($c2[1] -ge 0) { $want[$c2[1] * 10 + $c2[0]] = $tt.cur.k + 1 } } }
+    for ($i = 0; $i -lt 200; $i++) {
+        if ($want[$i] -ne $tt.shown[$i]) { $tt.shown[$i] = $want[$i]; $tt.cells[$i].Fill = $(if ($want[$i]) { Br $TetPieces[$want[$i] - 1].c } else { Br '#FFFFFF' 0.04 }) }
+    }
+    $best = Get-Best 'tetris'
+    $script:ttInfo.Text = "Score $($tt.score)`nLignes $($tt.lines)`nNiveau $($tt.level)`nRecord $([int]$(if ($null -ne $best) { [math]::Max($best, $tt.score) } else { $tt.score }))"
+}
+
+# ---- Runner ----
+function Build-Runner {
+    $script:rnStatus = Game-Status 'Espace (ou clic) pour sauter'
+    $cvs = New-GameCanvas 340 150; $script:rnCv = $cvs
+    $gl = New-Object System.Windows.Shapes.Line; $gl.X1 = 0; $gl.X2 = 340; $gl.Y1 = 126; $gl.Y2 = 126; $gl.Stroke = Br '#FFFFFF' 0.3; $gl.StrokeThickness = 1.5; $null = $cvs.Children.Add($gl)
+    # Nyx en mini capsule
+    $hero = New-Object System.Windows.Controls.Border; $hero.Width = 34; $hero.Height = 20; $hero.CornerRadius = New-Object System.Windows.CornerRadius(10); $hero.Background = Br '#000000' 0.92
+    $hero.BorderBrush = Br '#FFFFFF' 0.25; $hero.BorderThickness = New-Object System.Windows.Thickness(1)
+    $ey = New-Object System.Windows.Controls.StackPanel; $ey.Orientation = 'Horizontal'; $ey.HorizontalAlignment = 'Center'; $ey.VerticalAlignment = 'Center'
+    $script:rnEyeScale = New-Object System.Windows.Media.ScaleTransform(1, 1)
+    foreach ($sd in 0, 1) { $eb = New-Rect 4 8 (Br $T.Eyes) 2; $eb.Margin = New-Object System.Windows.Thickness(2.5, 0, 2.5, 0); $eb.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0.5); $eb.RenderTransform = $script:rnEyeScale; $null = $ey.Children.Add($eb) }
+    $hero.Child = $ey; $null = $cvs.Children.Add($hero)
+    $sc = New-TextBlockG '0' 13 'SemiBold' $subBr; Put $sc 290 6; $null = $cvs.Children.Add($sc)
+    $best = Get-Best 'runner'
+    $script:rnBest = Game-Small "Record : $(if ($null -ne $best) { [int]$best } else { 0 })"
+    $null = Game-Again 'Nouvelle partie' { Game-Tab 'runner' }
+    $GS.rn = @{ y = 106.0; vy = 0.0; obs = New-Object System.Collections.Generic.List[object]; speed = 210.0; dist = 0.0; nextSpawn = 1.0; run = $false; over = $false; sw = [System.Diagnostics.Stopwatch]::StartNew(); last = 0.0; hero = $hero; score = $sc; blink = 2.5 }
+    Put $hero 40 $GS.rn.y
+    $cvs.Add_MouseLeftButtonDown({ Runner-Jump })
+    $script:gameKeys = { param($k) if ($k -eq 'Space' -or (Key-Is $k $KUp)) { Runner-Jump; return $true }; $false }
+}
+function Runner-Jump {
+    $rn = $GS.rn; if (-not $rn) { return }
+    if ($rn.over) { Game-Tab 'runner'; return }
+    if (-not $rn.run) { $rn.run = $true; $script:rnStatus.Text = ''; $rn.last = $rn.sw.Elapsed.TotalSeconds; Game-Loop 15 { Runner-Tick } }
+    if ($rn.y -ge 105.9) { $rn.vy = -560 }
+}
+function Runner-Tick {
+    $rn = $GS.rn; if (-not $rn -or $rn.over) { return }
+    $now = $rn.sw.Elapsed.TotalSeconds; $dt = [math]::Min(0.05, $now - $rn.last); $rn.last = $now
+    $rn.vy += 1800 * $dt; $rn.y = [math]::Min(106, $rn.y + $rn.vy * $dt); if ($rn.y -ge 106) { $rn.vy = 0 }
+    $rn.speed = [math]::Min(520, $rn.speed + 7 * $dt); $rn.dist += $rn.speed * $dt
+    $rn.nextSpawn -= $dt
+    if ($rn.nextSpawn -le 0) {
+        $oh = 16 + $rnd.Next(20); $ow = 10 + $rnd.Next(10)
+        $ob = New-Rect $ow $oh (Br $T.Accent 0.8) 3; $null = $script:rnCv.Children.Add($ob)
+        $rn.obs.Add(@{ el = $ob; x = 345.0; w = $ow; h = $oh })
+        $rn.nextSpawn = (0.75 + $rnd.NextDouble() * 1.1) * (230 / $rn.speed) + 0.35
+    }
+    for ($k = $rn.obs.Count - 1; $k -ge 0; $k--) {
+        $o = $rn.obs[$k]; $o.x -= $rn.speed * $dt
+        if ($o.x + $o.w -lt -5) { $script:rnCv.Children.Remove($o.el); $rn.obs.RemoveAt($k); continue }
+        Put $o.el $o.x (126 - $o.h)
+        # collision (petite marge pour être juste)
+        if ($o.x -lt 40 + 34 - 4 -and $o.x + $o.w -gt 40 + 4 -and $rn.y + 20 -gt 126 - $o.h + 3) {
+            $rn.over = $true; Game-StopLoop; $script:rnEyeScale.ScaleY = 0.2
+            $pts = [int]($rn.dist / 10); $rec = Set-Best 'runner' $pts
+            $script:rnStatus.Text = "Aïe ! Score : $pts" + $(if ($rec) { ' · record !' } else { '' }) + '  ·  Espace pour rejouer'
+            if ($rec) { $script:rnBest.Text = "Record : $pts"; Confetti 25 }
+            return
+        }
+    }
+    $rn.blink -= $dt; if ($rn.blink -le 0) { $rn.blink = 2 + $rnd.NextDouble() * 3; $script:rnEyeScale.ScaleY = 0.15 } elseif ($rn.blink -lt 1.85 -and $script:rnEyeScale.ScaleY -lt 1) { $script:rnEyeScale.ScaleY = 1 }
+    Put $rn.hero 40 $rn.y; $rn.score.Text = [string][int]($rn.dist / 10)
+}
+
 # ------------------------- Mode jeu (plein écran) -------------------------
 $S.gameMode = $false; $S.gameCheck = 0
 function Check-GameMode {
@@ -2287,17 +3608,27 @@ $Moods = @{
     angry    = @{ tl = 0.35; tr = 0.35; al = 18; ar = -18 }
     yawn     = @{ tl = 0.72; tr = 0.72; s = 1.12; py = -1 }
     closed   = @{ tl = 1; tr = 1 }
+    content  = @{ b = 0.4 }
+    tired    = @{ tl = 0.42; tr = 0.42 }
+    sus      = @{ tl = 0.12; tr = 0.5; al = -6; ar = 10 }
 }
+$script:RestMood = switch ($T.RestFace) { 'happy' { 'content' } 'tired' { 'tired' } 'sus' { 'sus' } default { $null } }
+$script:restNext = Get-Date
+$BlinkMul = switch ($T.Blink) { 'rare' { 2.0 } 'often' { 0.5 } default { 1.0 } }
 $P.Angle = [System.Windows.Media.RotateTransform]::AngleProperty
 function Get-MoodVal($m, $k, $d = 0) { if ($m.ContainsKey($k)) { [double]$m[$k] } else { $d } }
 function Set-Mood($mood) {
     if ($S.mood -eq $mood) { return }
     $S.mood = $mood
     $m = $Moods[$mood]; if (-not $m) { $m = @{} }
-    Anim $eyes.L.Move $P.TY (-$EH + (Get-MoodVal $m 'tl') * $EH) 240 $easeOut
-    Anim $eyes.R.Move $P.TY (-$EH + (Get-MoodVal $m 'tr') * $EH) 240 $easeOut
+    $lidCap = if ($Look -eq 'zen') { 0.3 } else { 1 }   # les arcs Zen restent visibles
+    Anim $eyes.L.Move $P.TY (-$EH + [math]::Min($lidCap, (Get-MoodVal $m 'tl')) * $EH) 240 $easeOut
+    Anim $eyes.R.Move $P.TY (-$EH + [math]::Min($lidCap, (Get-MoodVal $m 'tr')) * $EH) 240 $easeOut
     Anim $eyes.L.Tilt $P.Angle (Get-MoodVal $m 'al') 240; Anim $eyes.R.Tilt $P.Angle (Get-MoodVal $m 'ar') 240
-    Anim $bottomMove $P.TY ($EH - (Get-MoodVal $m 'b') * $EH) 300 $easeBack
+    $joyOn = $script:kawaiiEyes.Count -gt 0 -and $mood -in 'happy', 'content'
+    foreach ($ke in $script:kawaiiEyes) { Vis $ke.Sc (-not $joyOn); Vis $ke.Ir (-not $joyOn); Vis $ke.Joy $joyOn }
+    $bLid = if ($joyOn -or $Look -eq 'zen') { 0 } else { Get-MoodVal $m 'b' }
+    Anim $bottomMove $P.TY ($EH - $bLid * $EH) 300 $easeBack
     $sc = Get-MoodVal $m 's' 1; Anim $moodScale $P.SX $sc 280 $easeBack; Anim $moodScale $P.SY $sc 280 $easeBack
     $ps = Get-MoodVal $m 'ps' 1; Anim $pupilScale $P.SX $ps 200; Anim $pupilScale $P.SY $ps 200
     Anim $pupilLook $P.TX (Get-MoodVal $m 'px') 220; Anim $pupilLook $P.TY (Get-MoodVal $m 'py') 220
@@ -2326,13 +3657,14 @@ $blinkTimer.Add_Tick({
         $a.From = 1; $a.To = 0.08; $a.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(70)); $a.AutoReverse = $true
         $blinkScale.BeginAnimation($P.SY, $a)
     }
-    $blinkTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($rnd.Next(6) -eq 0) { 240 } elseif ($S.mood -eq 'bored') { $rnd.Next(1500, 3000) } else { [int]($rnd.Next(2200, 5500) / $Day.Energy) }))
+    $blinkTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($rnd.Next(6) -eq 0 -and $BlinkMul -le 1) { 240 } elseif ($S.mood -eq 'bored') { [int]($rnd.Next(1500, 3000) * $BlinkMul) } else { [int]($rnd.Next(2200, 5500) / $Day.Energy * $BlinkMul) }))
 })
 $lookTimer = New-Object System.Windows.Threading.DispatcherTimer
 $lookTimer.Interval = [TimeSpan]::FromSeconds(2)
 $lookTimer.Add_Tick({
     $rx = $EW * 0.22; $ry = $EH * 0.16
-    switch ($S.mood) {
+    $lookMood = if ($S.mood -in 'content', 'tired', 'sus') { 'normal' } else { $S.mood }
+    switch ($lookMood) {
         'normal' {
             if ($S.mouseNear) { Anim $pupilLook $P.TX 0 200; Anim $pupilLook $P.TY 0 200; break }
             if ($detailed) { Anim $pupilLook $P.TX ($rnd.NextDouble() * 2 * $rx - $rx) 140; Anim $pupilLook $P.TY ($rnd.NextDouble() * 2 * $ry - $ry) 140 }
@@ -2345,7 +3677,11 @@ $lookTimer.Add_Tick({
 })
 
 # ------------------------- Mise en page -------------------------
-function Apply-Layout($open, $wide, $music) {
+function Apply-Layout($open, $wide, $music, $clockOn = $false, $focusBar = $false) {
+    # focus / jeu : Nyx se cache et une barre noire se colle au bord haut de l'écran
+    Show-Bar ([bool]$focusBar)
+    Anim $U.EyesHost $P.Op $(if ($clockOn -and $T.IdleShow -eq 'clock') { 0 } else { 1 }) 220
+    Anim $U.Clock $P.Op $(if ($clockOn) { 1 } else { 0 }) 220
     if ($open) {
         Anim $U.Pill $P.W $OW 480 $easeBack; Anim $U.Pill $P.H $OH 480 $easeBack
         $U.Pill.CornerRadius = PillCR 26; $U.ProgTrack.Margin = New-Object System.Windows.Thickness(26, 0, 26, 4)
@@ -2353,11 +3689,14 @@ function Apply-Layout($open, $wide, $music) {
         if ($music) { $ex = $OW / 2 - 36; $ey = 22 - $CH / 2; $sc = 0.8 } else { $ex = - $OW / 2 + 48; $ey = 50 - $CH / 2; $sc = 2.0 }
     } else {
         $w = if ($wide) { N 'WidthWide' } else { N 'WidthIdle' }
+        if ($clockOn -and $T.IdleShow -eq 'both') { $w += 38 }
         Anim $U.Pill $P.W $w 420 $easeBack; Anim $U.Pill $P.H $CH 380 $easeOut
         $U.Pill.CornerRadius = PillCR ($CH / 2); $U.ProgTrack.Margin = New-Object System.Windows.Thickness(($CH / 2), 0, ($CH / 2), 2)
         Anim $U.Big $P.Op 0 100; Anim $U.Small $P.Op 1 250 $easeOut 150
         $ex = 0; $ey = 0; $sc = 1
+        if ($clockOn -and $T.IdleShow -eq 'both') { $ex = - $w / 2 + 30 }
     }
+    $U.Outline.RadiusX = $U.Pill.CornerRadius.BottomLeft; $U.Outline.RadiusY = $U.Outline.RadiusX
     Anim $eyesMove $P.TX $ex 480 $easeBack; Anim $eyesMove $P.TY $ey 480 $easeBack
     Anim $eyesScale $P.SX $sc 480 $easeBack; Anim $eyesScale $P.SY $sc 480 $easeBack
 }
@@ -2413,40 +3752,42 @@ function Tick {
         elseif ($ev) { $l2 = $ev.Long }
         elseif ($timerTxt) { $l2 = 'Minuteur en cours' }
         elseif ($chronoTxt) { $l2 = "Chrono : $chronoTxt" }
-        elseif ($focus) { $l2 = "Mode focus jusqu'à $($S.focusUntil.ToString('HH:mm'))" }
+        elseif ($focus) { $l2 = $(if ($S.focusUntil -eq [datetime]::MaxValue) { 'Mode focus · dis « fin du focus » pour arrêter' } else { "Mode focus jusqu'à $($S.focusUntil.ToString('HH:mm'))" }) }
         else { $l2 = $(if ($script:hotkeyText) { "Clique ou $($script:hotkeyText) pour me parler · « aide »" } else { 'Clique pour me parler · tape « aide »' }) }
     }
     if ($now -lt $S.introUntil) { $mood = 'closed' }
     if ($S.typing) { $mood = 'think'; if ($mode -ne 'music') { $l1 = 'Je t''écoute…'; $l2 = '' } }
     SetText $U.L1 $l1; Set-L2 $l2 ($mode -in 'reply', 'alert')
+    if ($T.RestFace -eq 'random' -and $now -ge $script:restNext) {
+        # expression au hasard, change toutes les 1 à 4 minutes
+        $script:RestMood = @($null, 'content', 'tired', 'sus')[$rnd.Next(4)]; $script:restNext = $now.AddSeconds($rnd.Next(60, 240))
+    }
+    if ($mood -eq 'normal' -and $script:RestMood) { $mood = $script:RestMood }
     Set-Mood $mood
 
     $evS = $null; if (-not $timerTxt -and -not $playing) { $e0 = Event-Text; if ($e0) { $evS = $e0.Short } }
     $chronoTxt = if ($S.chronoStart) { Fmt-Chrono ($now - $S.chronoStart).TotalSeconds } else { '' }
     $focus = $now -lt $S.focusUntil
     $smallTxt = if ($timerTxt) { $timerTxt } elseif ($chronoTxt) { $chronoTxt } elseif ($evS -and -not $focus) { $evS } else { '' }
-    # barre de progression de la musique
-    $frac = -1
-    if ($musicOn -and $Shared.durMs -gt 1000) {
-        $pos = [double]$Shared.posMs; if ($playing -and $Shared.tlAt) { $pos += ([datetime]::UtcNow - $Shared.tlAt).TotalMilliseconds }
-        $frac = [math]::Max(0, [math]::Min(1, $pos / $Shared.durMs))
-    }
-    Vis $U.ProgTrack ($frac -ge 0)
-    if ($frac -ge 0) { $U.ProgBar.Width = [math]::Max(0, $U.ProgTrack.ActualWidth * $frac) }
     # lunettes de soleil le midi
-    Set-Shades ($now.Hour -ge 12 -and $now.Hour -lt 14 -and $S.mood -in 'normal', 'happy', 'bored')
     SetText $U.TimerSmall $smallTxt; SetText $U.TimerBig $timerTxt
     Vis $U.TimerSmall ([bool]$smallTxt); Vis $U.TimerBig ([bool]$timerTxt)
-    Vis $U.MiniArt ($musicOn -and $S.art); Vis $U.Art ($mode -eq 'music' -and $S.art); Vis $U.Note ($mode -eq 'music' -and -not $S.art)
+    $artOk = $S.art -and $T.ArtStyle -ne 'hidden'
+    Vis $U.MiniArt ($musicOn -and $artOk); Vis $U.Art ($mode -eq 'music' -and $artOk); Vis $U.Note ($mode -eq 'music' -and -not $artOk)
+    if ($script:artRing) { Vis $script:artRing ($musicOn -and $artOk) }
+    if ($script:artRot -and $playing -ne $S.artSpin) { $S.artSpin = $playing; Spin-Art $playing }
+    if ($T.IdleShow -ne 'eyes') { SetText $U.Clock $now.ToString('HH:mm') }
+    if ($script:barOn -and $script:barClock) { SetText $script:barClock $now.ToString('HH:mm') }
     Vis $U.Buttons ($mode -eq 'music' -and -not $S.typing)
     SetText $U.BPlay $(if ($playing) { [string][char]0xE769 } else { [string][char]0xE768 })
 
-    $eq = $playing -and -not $smallTxt
+    $eq = $playing -and -not $smallTxt -and $T.EqStyle -ne 'none'
     Vis $U.Eq $eq
     if ($script:dance) { $script:dance.Active = $playing }
     if ($eq -ne $S.eqOn) {
         $S.eqOn = $eq
-        if ($script:dance) { }
+        if ($T.EqStyle -in 'dots', 'wave') { EqAlt-Run $eq }
+        elseif ($script:dance) { }
         elseif ($eq) { Loop $U.Q1.RenderTransform $P.SY 0.25 1 420; Loop $U.Q2.RenderTransform $P.SY 1 0.3 540; Loop $U.Q3.RenderTransform $P.SY 0.35 0.95 360 }
         else { foreach ($q in 'Q1', 'Q2', 'Q3') { $U[$q].RenderTransform.BeginAnimation($P.SY, $null) } }
     }
@@ -2456,7 +3797,7 @@ function Tick {
     $S.oriTick = 1 + [int]$S.oriTick; if ($S.oriTick % 7 -eq 3) { try { Update-Orientation } catch {} }
     $quiet = $focus -or $S.gameMode
     $wide = ($musicOn -or [bool]$smallTxt) -and -not ($quiet -and -not $smallTxt)
-    $U.Stack.Opacity = $(if ($S.gameMode -and -not $open) { 0.35 } elseif ($focus -and -not $open) { 0.6 } else { 1 })
+    $U.Stack.Opacity = $(if ($S.ghost -and -not $open) { 0.45 } else { 1 })
     $showNotes = $open -and $notes.Count -gt 0 -and -not $sticky -and ($S.hover -or $now -lt $S.notesUntil)
     if ($showNotes -ne $S.notesShown) {
         $S.notesShown = $showNotes
@@ -2464,8 +3805,10 @@ function Tick {
     }
     if (-not $S.typing -and -not $sticky -and -not $focus -and -not $S.gameMode -and $now -ge $S.introUntil) { Try-Greet $now $idleMin }
     if ($now.Hour -eq 0 -and $now.Minute -eq 0 -and $now.Second -lt 2) { Check-CoursesWeek }
-    $key = "$open|$wide|$($mode -eq 'music')"
-    if ($key -ne $S.layoutKey) { $S.layoutKey = $key; Apply-Layout $open $wide ($mode -eq 'music') }
+    $focusBar = ($focus -or $S.gameMode) -and -not $open   # focus ou jeu en plein écran : simple trait noir
+    $clockOn = $T.IdleShow -in 'clock', 'both' -and -not $open -and -not $wide -and -not $focusBar
+    $key = "$open|$wide|$($mode -eq 'music')|$clockOn|$focusBar"
+    if ($key -ne $S.layoutKey) { $S.layoutKey = $key; Apply-Layout $open $wide ($mode -eq 'music') $clockOn $focusBar }
 }
 
 # ------------------------- Saisie -------------------------
@@ -2552,6 +3895,7 @@ $win.Add_SourceInitialized({
     $script:hwnd = (New-Object System.Windows.Interop.WindowInteropHelper $win).Handle
     $ex = [NyxWin]::GetWindowLong($script:hwnd, -20)
     [void][NyxWin]::SetWindowLong($script:hwnd, -20, ($ex -bor 0x80))   # pas dans Alt+Tab
+    if ($T.ClickThrough -ne '0') { Set-PassThru $true }
     if ($glassMode -ge 2 -and -not $streamVisible) {
         # Nyx s'exclut des captures d'écran pour pouvoir « voir » ce qu'il y a derrière lui
         if (-not [NyxWin]::SetWindowDisplayAffinity($script:hwnd, 0x11)) { Log 'Liquid Glass indisponible (Windows trop ancien) : passage en translucide.'; $script:noLiquid = $true }
@@ -2620,15 +3964,23 @@ $tray.Add_MouseDoubleClick({ Show-Settings })
 
 # ------------------------- Fenêtre de personnalisation -------------------------
 $ThemeOrder = 'Name', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
-    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos', 'MusicLaunch', 'MusicApp'
+    'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos', 'MusicLaunch', 'MusicApp', 'ClickThrough',
+    'Look', 'PillShape', 'Outline', 'EqStyle', 'ArtStyle', 'RestFace', 'Blink', 'Scale', 'AlertSound', 'IdleShow', 'EnterAnim', 'CatStyle', 'CatEars', 'Mouth', 'CatColor', 'CatMark', 'BarEyes', 'BarClock', 'BarCat'
 $Presets = [ordered]@{
-    'Liquid Glass' = @{ Glass = '2'; Float = '1'; Background = '#000000'; BackgroundOpacity = '0.3'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#C8C8D0'; EyeRoundness = '1'; InputBackground = '#30303A' }
-    'Noir pur'  = @{ Glass = '0'; Float = '0'; Background = '#000000'; BackgroundOpacity = '1'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#B9B9C3'; EyeRoundness = '1'; InputBackground = '#1E1E24' }
-    'Jarvis'    = @{ Glass = '1'; Background = '#04101A'; BackgroundOpacity = '0.75'; Eyes = '#5ADCFF'; Pupil = '#04101A'; Accent = '#5ADCFF'; Text = '#D2F5FF'; SubText = '#6EAAC3'; EyeRoundness = '0.4'; InputBackground = '#082436' }
-    'Cyberpunk' = @{ Glass = '1'; Background = '#0C0612'; BackgroundOpacity = '0.85'; Eyes = '#FFE600'; Pupil = '#FF2878'; Accent = '#FF2878'; Text = '#FFF078'; SubText = '#00E6FF'; EyeRoundness = '0'; InputBackground = '#1E0A23' }
-    'Violet'    = @{ Glass = '1'; Background = '#1E1030'; BackgroundOpacity = '0.75'; Eyes = '#FFEBFF'; Pupil = '#2A1640'; Accent = '#C896FF'; Text = '#FFFFFF'; SubText = '#C8B4E6'; EyeRoundness = '1'; InputBackground = '#37235A' }
-    'Pêche'     = @{ Glass = '1'; Background = '#2A1410'; BackgroundOpacity = '0.75'; Eyes = '#FFE9DC'; Pupil = '#2A1410'; Accent = '#FF9F7A'; Text = '#FFF4EE'; SubText = '#E8BCA8'; EyeRoundness = '1'; InputBackground = '#40221A' }
+    'Zen endormi' = @{ Look = 'zen'; Avatar = 'eyes'; Outline = 'none'; Glass = '2'; Float = '1'; Background = '#101114'; BackgroundOpacity = '0.55'; Eyes = '#E8E8EA'; Accent = '#9AA0A6'; Text = '#F2F2F4'; SubText = '#A8ACB3'; EyeWidth = '10'; EyeHeight = '8'; EyeGap = '8'; InputBackground = '#26272C' }
+    'Clair'     = @{ Look = 'classic'; Outline = 'thin'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#F4F3EF'; BackgroundOpacity = '0.92'; GlassTint = '#FFFFFF'; Eyes = '#1D1D1F'; Pupil = '#FFFFFF'; Accent = '#FF7A45'; Text = '#1D1D1F'; SubText = '#5A5A62'; EyeRoundness = '1'; InputBackground = '#E6E4DE' }
+    'Kawaii'    = @{ Look = 'kawaii'; Avatar = 'eyes'; Outline = 'none'; EyeStyle = 'detailed'; Background = '#141017'; BackgroundOpacity = '0.6'; Eyes = '#FFFFFF'; Pupil = '#3A2550'; Accent = '#FF8FB8'; Text = '#FFFFFF'; SubText = '#E8C8D8'; EyeWidth = '11'; EyeHeight = '12'; EyeGap = '9'; EyeRoundness = '1'; InputBackground = '#2A1E30' }
+    'HUD'       = @{ Look = 'hud'; Avatar = 'eyes'; Glass = '1'; Background = '#050B12'; BackgroundOpacity = '0.85'; Eyes = '#8FD3FF'; Accent = '#3AA8FF'; Text = '#D2F5FF'; SubText = '#6EAAC3'; EyeWidth = '11'; EyeHeight = '11'; EyeGap = '9'; EqStyle = 'wave'; InputBackground = '#082436' }
+    'Aurore'    = @{ Look = 'classic'; Outline = 'aurore'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '2'; Float = '1'; Background = '#0C0C10'; BackgroundOpacity = '0.5'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#7B6CFF'; Text = '#FFFFFF'; SubText = '#C8C8D0'; InputBackground = '#30303A' }
+    'Liquid Glass' = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '2'; Float = '1'; Background = '#000000'; BackgroundOpacity = '0.3'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#C8C8D0'; EyeRoundness = '1'; InputBackground = '#30303A' }
+    'Noir pur'  = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '0'; Float = '0'; Background = '#000000'; BackgroundOpacity = '1'; Eyes = '#FFFFFF'; Pupil = '#0E0E12'; Accent = '#1ED760'; Text = '#FFFFFF'; SubText = '#B9B9C3'; EyeRoundness = '1'; InputBackground = '#1E1E24' }
+    'Jarvis'    = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#04101A'; BackgroundOpacity = '0.75'; Eyes = '#5ADCFF'; Pupil = '#04101A'; Accent = '#5ADCFF'; Text = '#D2F5FF'; SubText = '#6EAAC3'; EyeRoundness = '0.4'; InputBackground = '#082436' }
+    'Cyberpunk' = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#0C0612'; BackgroundOpacity = '0.85'; Eyes = '#FFE600'; Pupil = '#FF2878'; Accent = '#FF2878'; Text = '#FFF078'; SubText = '#00E6FF'; EyeRoundness = '0'; InputBackground = '#1E0A23' }
+    'Violet'    = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#1E1030'; BackgroundOpacity = '0.75'; Eyes = '#FFEBFF'; Pupil = '#2A1640'; Accent = '#C896FF'; Text = '#FFFFFF'; SubText = '#C8B4E6'; EyeRoundness = '1'; InputBackground = '#37235A' }
+    'Pêche'     = @{ Look = 'classic'; Outline = 'none'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#2A1410'; BackgroundOpacity = '0.75'; Eyes = '#FFE9DC'; Pupil = '#2A1410'; Accent = '#FF9F7A'; Text = '#FFF4EE'; SubText = '#E8BCA8'; EyeRoundness = '1'; InputBackground = '#40221A' }
 }
+# taille d'yeux conseillée pour chaque dessin
+$LookSizes = @{ classic = @('7', '11', '7'); zen = @('10', '8', '8'); kawaii = @('11', '12', '9'); hud = @('11', '11', '9') }
 $Swatches = '#FFFFFF', '#000000', '#1ED760', '#5ADCFF', '#3D7BFF', '#C896FF', '#FF2878', '#FF9F7A', '#FFE600', '#B9B9C3'
 
 function Set-ThemeKey($k, $v) {
@@ -2663,7 +4015,7 @@ function Restart-Nyx {
 
 $script:setXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Personnaliser Nyx" Width="480" Height="680" Background="#17171B" Foreground="#EDEDF2"
+        Title="Personnaliser Nyx" Width="560" Height="680" Background="#17171B" Foreground="#EDEDF2"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="13" Topmost="True">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -2674,14 +4026,7 @@ $script:setXaml = @'
         </LinearGradientBrush>
       </Border.Background>
       <Grid>
-        <Border x:Name="PvPill" HorizontalAlignment="Center" VerticalAlignment="Top">
-          <Grid>
-            <Canvas x:Name="PvEyes" HorizontalAlignment="Center" VerticalAlignment="Top" Width="48"/>
-            <StackPanel x:Name="PvEq" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,13,0" Height="12">
-              <Rectangle Width="3" Height="12" Margin="1,0" RadiusX="1.5" RadiusY="1.5"/><Rectangle Width="3" Height="7" Margin="1,0" VerticalAlignment="Bottom" RadiusX="1.5" RadiusY="1.5"/><Rectangle Width="3" Height="10" Margin="1,0" VerticalAlignment="Bottom" RadiusX="1.5" RadiusY="1.5"/>
-            </StackPanel>
-          </Grid>
-        </Border>
+        <StackPanel x:Name="PvRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,16"/>
         <TextBlock x:Name="PvName" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" FontSize="12" Foreground="#E6FFFFFF"/>
       </Grid>
     </Border>
@@ -2699,58 +4044,255 @@ $script:setXaml = @'
 '@
 
 function SE-N($k) { [double]::Parse(($script:E[$k] -replace ',', '.'), $inv) }
+function PvN($cfg, $k) { [double]::Parse(([string]$cfg[$k] -replace ',', '.'), $inv) }
+function Add-PvEyes($cv, $cfg, $lk, [double]$cx, [double]$cy, [double]$zs) {
+    $isCat = $cfg.Avatar -eq 'cat'; $cst = [string]$cfg.CatStyle
+    $ew = (PvN $cfg 'EyeWidth') * $zs; $eh = (PvN $cfg 'EyeHeight') * $zs; $eg = (PvN $cfg 'EyeGap') * $zs; $er = PvN $cfg 'EyeRoundness'
+    if ($isCat) { $csz = switch ($cst) { 'kawaii' { @(10, 10, 10) } 'endormi' { @(11, 8, 10) } default { @(11, 9, 10) } }; $ew = $csz[0] * $zs; $eh = $csz[1] * $zs; $eg = $csz[2] * $zs }
+    $almondPv = $isCat -and $lk -eq 'classic'
+    $lw = [math]::Max(1.6, [math]::Min($ew, $eh) * 0.24)
+    # expression au repos : paupières (haut gauche, haut droite, bas)
+    $face = switch ([string]$cfg.RestFace) { 'happy' { @(0, 0, 0.4) } 'tired' { @(0.42, 0.42, 0) } 'sus' { @(0.12, 0.5, 0) } default { @(0, 0, 0) } }
+    $joyPv = $lk -eq 'kawaii' -and $cfg.RestFace -eq 'happy'
+    if ($lk -eq 'zen') { $face = @([math]::Min(0.3, $face[0]), [math]::Min(0.3, $face[1]), 0) }
+    if ($joyPv) { $face = @(0, 0, 0) }
+    foreach ($sd in -1, 1) {
+        $eb = New-Object System.Windows.Controls.Border; $eb.Width = $ew; $eb.Height = $eh; $eb.Background = Br $cfg.Eyes
+        $eb.CornerRadius = New-Object System.Windows.CornerRadius([math]::Min($ew, $eh) / 2 * $er)
+        if ($lk -eq 'zen') {
+            $eb.Background = $null
+            $za = New-Object System.Windows.Shapes.Path; $za.Stroke = Br $cfg.Eyes; $za.StrokeThickness = $lw; $za.StrokeStartLineCap = 'Round'; $za.StrokeEndLineCap = 'Round'
+            $za.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M{0},{1} Q{2},{3} {4},{1}', ($lw / 2 + 0.3), ($eh * 0.36), ($ew / 2), ($eh * 1.12), ($ew - $lw / 2 - 0.3)))
+            $eb.Child = $za
+        } elseif ($lk -eq 'hud') {
+            $eb.Background = $null; $hd = [math]::Min($ew, $eh)
+            $hg = New-Object System.Windows.Controls.Grid
+            $hr = New-Object System.Windows.Shapes.Ellipse; $hr.Width = $hd; $hr.Height = $hd; $hr.Stroke = Br $cfg.Eyes; $hr.StrokeThickness = 1.2
+            $hc = New-Object System.Windows.Shapes.Ellipse; $hc.Width = [math]::Max(2, $hd * 0.42); $hc.Height = $hc.Width; $hc.Fill = Br $cfg.Eyes
+            $null = $hg.Children.Add($hr); $null = $hg.Children.Add($hc); $eb.Child = $hg
+        } elseif ($joyPv) {
+            $eb.Background = $null
+            $jy = New-Object System.Windows.Shapes.Path; $jy.Stroke = Br $cfg.Eyes; $jy.StrokeThickness = $lw; $jy.StrokeStartLineCap = 'Round'; $jy.StrokeEndLineCap = 'Round'
+            $jy.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M{0},{1} Q{2},{3} {4},{1}', ($lw / 2 + 0.3), ($eh * 0.7), ($ew / 2), ($eh * -0.08), ($ew - $lw / 2 - 0.3)))
+            $eb.Child = $jy
+        } elseif ($lk -eq 'kawaii' -or $cfg.EyeStyle -eq 'detailed') {
+            $ig = New-Object System.Windows.Controls.Grid
+            $pp = New-Object System.Windows.Shapes.Ellipse; $pp.Fill = Br $cfg.Pupil
+            if ($lk -eq 'kawaii') { $pp.Width = $ew * 0.8; $pp.Height = [math]::Min($eh * 0.82, $ew) }
+            elseif ($almondPv) { $pp.Width = [math]::Max(1.8, $ew * 0.24); $pp.Height = $eh * 0.9 }
+            else { $pp.Width = $ew * 0.66; $pp.Height = [math]::Min($eh * 0.66, $ew * 0.79) }
+            $null = $ig.Children.Add($pp)
+            $hl = New-Object System.Windows.Shapes.Ellipse; $hl.Fill = Br $cfg.Eyes; $hl.Width = [math]::Max(1.4, [math]::Min($pp.Width, $pp.Height) * 0.42); $hl.Height = $hl.Width
+            $hl.HorizontalAlignment = 'Center'; $hl.VerticalAlignment = 'Center'; $hl.Margin = New-Object System.Windows.Thickness(($pp.Width * 0.35), 0, 0, ($pp.Height * 0.35))
+            $null = $ig.Children.Add($hl)
+            $eb.Child = $ig
+        }
+        $lidTop = $(if ($sd -lt 0) { $face[0] } else { $face[1] }) * $eh; $lidBot = $eh * (1 - $face[2])
+        $lidRect = New-Object System.Windows.Media.RectangleGeometry((New-Object System.Windows.Rect(-2, $lidTop, ($ew + 4), [math]::Max(0.5, $lidBot - $lidTop))))
+        if ($almondPv) {
+            $eb.CornerRadius = New-Object System.Windows.CornerRadius(0)
+            $almond = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0 {1} Q{2} {3} {0} {1} Q{2} {4} 0 {1} Z', $ew, ($eh / 2), ($ew / 2), (-$eh * 0.45), ($eh * 1.45)))
+            $eb.Clip = New-Object System.Windows.Media.CombinedGeometry([System.Windows.Media.GeometryCombineMode]::Intersect, $almond, $lidRect)
+        } elseif ($lidTop -gt 0 -or $lidBot -lt $eh) { $eb.Clip = $lidRect }
+        [System.Windows.Controls.Canvas]::SetLeft($eb, $cx + $sd * $eg - $ew / 2); [System.Windows.Controls.Canvas]::SetTop($eb, $cy - $eh / 2)
+        $null = $cv.Children.Add($eb)
+        if ($lk -eq 'kawaii') {
+            $bl = New-Object System.Windows.Shapes.Ellipse; $bl.Width = [math]::Max(4, $ew * 0.6); $bl.Height = [math]::Max(2, $ew * 0.28); $bl.Fill = Br '#FF8FB8' 0.55
+            [System.Windows.Controls.Canvas]::SetLeft($bl, $cx + $sd * ($eg + $ew * 0.55) - $bl.Width / 2); [System.Windows.Controls.Canvas]::SetTop($bl, $cy + $eh / 2 - $bl.Height * 0.4)
+            $null = $cv.Children.Add($bl)
+        }
+        if ($isCat) {
+            # moustaches
+            $x0 = $cx + $sd * ($eg + $ew / 2 + 1.5); $y0 = $cy + $eh / 2
+            foreach ($dy in @(@(-1.2, -2.2), @(1.2, 2.0))) {
+                $ln = New-Object System.Windows.Shapes.Line; $ln.X1 = $x0; $ln.Y1 = $y0 + $dy[0]; $ln.X2 = $x0 + $sd * 9 * $zs; $ln.Y2 = $y0 + $dy[1]
+                $ln.Stroke = Br $(if ($cst -eq 'tigre') { '#FFE3C2' } else { '#FFFFFF' }) 0.55; $ln.StrokeThickness = 0.9; $ln.StrokeStartLineCap = 'Round'; $ln.StrokeEndLineCap = 'Round'
+                $null = $cv.Children.Add($ln)
+            }
+        }
+    }
+    if ($cfg.Mouth -in 'cat', 'smile') {
+        $mo = New-Object System.Windows.Shapes.Path; $mo.Stroke = Br $cfg.Text 0.7; $mo.StrokeThickness = 1; $mo.StrokeStartLineCap = 'Round'; $mo.StrokeEndLineCap = 'Round'
+        $mo.Data = [System.Windows.Media.Geometry]::Parse($(if ($cfg.Mouth -eq 'cat') { 'M-4,0 Q-2,2.6 0,0 Q2,2.6 4,0' } else { 'M-3,0 Q0,2.6 3,0' }))
+        [System.Windows.Controls.Canvas]::SetLeft($mo, $cx); [System.Windows.Controls.Canvas]::SetTop($mo, $cy + $eh / 2 + $(if ($isCat) { 3.6 } else { 2.2 }) * $zs); $null = $cv.Children.Add($mo)
+    }
+    if ($isCat -and $cst -eq 'siamois') {
+        $mk = if ([string]$cfg.CatMark -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatMark } else { '#B08968' }
+        $pt2 = New-Object System.Windows.Shapes.Ellipse; $pt2.Width = $ew + 9 * $zs; $pt2.Height = $eh + 8 * $zs; $pt2.Fill = Br $mk 0.9
+        $pt2.RenderTransform = New-Object System.Windows.Media.RotateTransform(-12, ($pt2.Width / 2), ($pt2.Height / 2))
+        [System.Windows.Controls.Canvas]::SetLeft($pt2, $cx - $eg - $pt2.Width / 2); [System.Windows.Controls.Canvas]::SetTop($pt2, $cy - $pt2.Height / 2)
+        $null = $cv.Children.Insert(0, $pt2)
+    }
+    if ($isCat -and $cst -eq 'tigre') {
+        foreach ($sx in -4.5, 0, 4.5) {
+            $sl2 = New-Object System.Windows.Shapes.Line; $sl2.X1 = $cx + $sx * $zs; $sl2.X2 = $sl2.X1; $sl2.Y1 = 2; $sl2.Y2 = $(if ($sx -eq 0) { 7.5 } else { 6 }) * $zs
+            $sl2.Stroke = Br $(if ([string]$cfg.CatMark -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatMark } else { '#C9731F' }); $sl2.StrokeThickness = 1.8; $sl2.StrokeStartLineCap = 'Round'; $sl2.StrokeEndLineCap = 'Round'; $null = $cv.Children.Add($sl2)
+        }
+    }
+    if ($isCat) {
+        $nc = switch ($cst) { 'tigre' { '#E58A6B' } 'siamois' { '#8A6A5A' } 'kawaii' { '#FF8FB8' } default { '#FF9AB8' } }
+        $ns = New-Object System.Windows.Shapes.Path; $ns.Data = [System.Windows.Media.Geometry]::Parse('M -2.4,0 L 2.4,0 L 0,2.8 Z'); $ns.Fill = Br $nc
+        [System.Windows.Controls.Canvas]::SetLeft($ns, $cx); [System.Windows.Controls.Canvas]::SetTop($ns, $cy + $eh / 2 + 0.5); $null = $cv.Children.Add($ns)
+    }
+}
+function New-PvCapsule($cfg, [bool]$music) {
+    $zs = 1.0; try { $zs = PvN $cfg 'Scale' } catch {}
+    $isCat = $cfg.Avatar -eq 'cat'
+    $lk = if ($isCat) { switch ([string]$cfg.CatStyle) { 'kawaii' { 'kawaii' } 'endormi' { 'zen' } default { 'classic' } } } else { [string]$cfg.Look }
+    $idle = [string]$cfg.IdleShow
+    $hh = (PvN $cfg 'Height') * $zs
+    $ww = $(if ($music) { PvN $cfg 'WidthWide' } else { PvN $cfg 'WidthIdle' }) * $zs
+    if (-not $music -and $idle -eq 'both') { $ww += 38 * $zs }
+    $op = PvN $cfg 'BackgroundOpacity'; $gm = PvN $cfg 'Glass'; $fl = (PvN $cfg 'Float') -gt 0
+    if ($gm -ge 2) { $op = [math]::Max($op, 0.6) }   # sur l'aperçu coloré, le verre doit rester lisible
+    $rr = $hh / 2; if ($cfg.PillShape -eq 'soft') { $rr = [math]::Min($rr, 11) } elseif ($cfg.PillShape -eq 'square') { $rr = [math]::Min($rr, 5) }
+    $box = New-Object System.Windows.Controls.Grid; $box.VerticalAlignment = 'Top'; $box.HorizontalAlignment = 'Center'
+    $pvSeason = if ($cfg.Seasonal -ne '0') { $Season } else { '' }
+    $box.Margin = New-Object System.Windows.Thickness(0, $(if ($pvSeason) { 22 } elseif ($isCat -and $fl -and $cfg.CatEars -ne '0') { 15 } else { 0 }), 0, 0)
+    $pl = New-Object System.Windows.Controls.Border; $pl.Width = $ww; $pl.Height = $hh
+    $pl.CornerRadius = if ($fl) { New-Object System.Windows.CornerRadius($rr) } else { New-Object System.Windows.CornerRadius(0, 0, $rr, $rr) }
+    if ($gm -ge 2) {
+        $pl.Background = GradStops 0 0 0 1 @(@('#FFFFFF', 0.28, 0), @($cfg.Background, ($op * 0.6), 0.45), @($cfg.Background, $op, 1))
+        $pl.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.75, 0), @('#FFFFFF', 0.12, 0.35), @('#FFFFFF', 0.45, 1)); $pl.BorderThickness = New-Object System.Windows.Thickness(1.2)
+    } elseif ($gm -ge 1) {
+        $pl.Background = Grad (ColA $cfg.GlassTint ($op * 0.9)) (ColA $cfg.Background ([math]::Min(1, $op + 0.08)))
+        $pl.BorderBrush = Grad (ColA '#FFFFFF' 0.05) (ColA '#FFFFFF' 0.22); $pl.BorderThickness = New-Object System.Windows.Thickness(1)
+    } else { $pl.Background = Br $cfg.Background $op }
+    $ol = if ($lk -eq 'hud') { 'hud' } else { [string]$cfg.Outline }
+    switch ($ol) {
+        'thin' { $pl.BorderBrush = $(if (Is-LightColor $cfg.Background) { Br '#000000' 0.16 } else { Br '#FFFFFF' 0.3 }); $pl.BorderThickness = New-Object System.Windows.Thickness(1) }
+        'glow' {
+            $pl.BorderBrush = Br $cfg.Eyes; $pl.BorderThickness = New-Object System.Windows.Thickness(1.5)
+            $gfx = New-Object System.Windows.Media.Effects.DropShadowEffect; $gfx.ShadowDepth = 0; $gfx.BlurRadius = 9; $gfx.Color = Col $cfg.Eyes; $pl.Effect = $gfx
+        }
+        'aurore' { $pl.BorderBrush = Br '#FF9A3C'; $pl.BorderThickness = New-Object System.Windows.Thickness(1.8) }
+        'hud' { $pl.BorderBrush = Br $cfg.Accent 0.85; $pl.BorderThickness = New-Object System.Windows.Thickness(1.1) }
+    }
+    $cv = New-Object System.Windows.Controls.Canvas; $cv.Width = $ww; $cv.Height = $hh; $cv.ClipToBounds = $true
+    $pl.Child = $cv; $null = $box.Children.Add($pl)
+    $accBr = Br $(if ($ol -eq 'aurore') { '#FF9A3C' } else { $cfg.Accent })
+    $ecx = $ww / 2; $showEyes = $true
+    if ($music) {
+        $artMode = if ($lk -eq 'hud') { 'round' } else { [string]$cfg.ArtStyle }
+        if ($artMode -ne 'hidden') {
+            $asz = 18 * $zs; $art = New-Object System.Windows.Controls.Border; $art.Width = $asz; $art.Height = $asz
+            $art.Background = GradStops 0 0 1 1 @(@('#FF9A62', 1, 0), @('#C04FD8', 1, 0.6), @('#5B6CFF', 1, 1))
+            $art.CornerRadius = New-Object System.Windows.CornerRadius($(if ($artMode -in 'round', 'vinyl') { $asz / 2 } else { 5 * $zs }))
+            if ($artMode -eq 'vinyl') { $art.BorderBrush = Br '#141414'; $art.BorderThickness = New-Object System.Windows.Thickness(2.5 * $zs) }
+            [System.Windows.Controls.Canvas]::SetLeft($art, 9 * $zs); [System.Windows.Controls.Canvas]::SetTop($art, ($hh - $asz) / 2); $null = $cv.Children.Add($art)
+            if ($lk -eq 'hud') {
+                $rg = New-Object System.Windows.Shapes.Ellipse; $rg.Width = $asz + 6; $rg.Height = $asz + 6; $rg.Stroke = $accBr; $rg.StrokeThickness = 1.2; $rg.StrokeDashArray = (Dash-Array 4 3)
+                [System.Windows.Controls.Canvas]::SetLeft($rg, 9 * $zs - 3); [System.Windows.Controls.Canvas]::SetTop($rg, ($hh - $asz) / 2 - 3); $null = $cv.Children.Add($rg)
+            }
+        }
+        $right = $ww - 13 * $zs
+        switch ([string]$cfg.EqStyle) {
+            'none' { }
+            'wave' {
+                $wv = New-Object System.Windows.Shapes.Path; $wv.Data = [System.Windows.Media.Geometry]::Parse('M0,6 q2,-5 4,0 t4,0 t4,0 t4,0'); $wv.Stroke = $accBr; $wv.StrokeThickness = 1.7
+                $wv.StrokeStartLineCap = 'Round'; $wv.StrokeEndLineCap = 'Round'; $wv.RenderTransform = New-Object System.Windows.Media.ScaleTransform($zs, $zs)
+                [System.Windows.Controls.Canvas]::SetLeft($wv, $right - 16 * $zs); [System.Windows.Controls.Canvas]::SetTop($wv, $hh / 2 - 6 * $zs); $null = $cv.Children.Add($wv)
+            }
+            'dots' {
+                foreach ($di in 0..2) {
+                    $dt = New-Object System.Windows.Shapes.Ellipse; $dt.Width = 4 * $zs; $dt.Height = 4 * $zs; $dt.Fill = $accBr
+                    [System.Windows.Controls.Canvas]::SetLeft($dt, $right - (3 - $di) * 7 * $zs); [System.Windows.Controls.Canvas]::SetTop($dt, $hh / 2 - 2 * $zs + (@(-2, 1, -1)[$di]) * $zs); $null = $cv.Children.Add($dt)
+                }
+            }
+            default {
+                foreach ($di in 0..2) {
+                    $bh = (@(12, 7, 10)[$di]) * $zs
+                    $br2 = New-Object System.Windows.Shapes.Rectangle; $br2.Width = 3 * $zs; $br2.Height = $bh; $br2.RadiusX = 1.5 * $zs; $br2.RadiusY = 1.5 * $zs; $br2.Fill = $accBr
+                    [System.Windows.Controls.Canvas]::SetLeft($br2, $right - (3 - $di) * 5 * $zs); [System.Windows.Controls.Canvas]::SetTop($br2, $hh / 2 + 6 * $zs - $bh); $null = $cv.Children.Add($br2)
+                }
+            }
+        }
+    } elseif ($idle -in 'clock', 'both') {
+        $ck = New-Object System.Windows.Controls.TextBlock; $ck.Text = (Get-Date).ToString('HH:mm'); $ck.FontSize = 13 * $zs; $ck.FontWeight = 'SemiBold'; $ck.Foreground = Br $cfg.Text
+        try { $ck.FontFamily = New-Object System.Windows.Media.FontFamily $cfg.Font } catch {}
+        $ck.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+        $ckL = if ($idle -eq 'both') { $ww - 14 * $zs - $ck.DesiredSize.Width } else { ($ww - $ck.DesiredSize.Width) / 2 }
+        [System.Windows.Controls.Canvas]::SetLeft($ck, $ckL); [System.Windows.Controls.Canvas]::SetTop($ck, ($hh - $ck.DesiredSize.Height) / 2); $null = $cv.Children.Add($ck)
+        if ($idle -eq 'clock') { $showEyes = $false } else { $ecx = 30 * $zs }
+    }
+    if ($showEyes) { Add-PvEyes $cv $cfg $lk $ecx ($hh / 2) $zs }
+    if ($pvSeason -and $AccXaml[$pvSeason]) {
+        try {
+            $hatCv = New-Object System.Windows.Controls.Canvas; $hatCv.IsHitTestVisible = $false
+            $hat = [Windows.Markup.XamlReader]::Parse($AccXaml[$pvSeason]); $ho = $AccOffsets[$pvSeason]
+            [System.Windows.Controls.Canvas]::SetLeft($hat, $ww / 2 + $ho[0]); [System.Windows.Controls.Canvas]::SetTop($hat, $ho[1])
+            $null = $hatCv.Children.Add($hat); $null = $box.Children.Add($hatCv)
+        } catch { }
+    }
+    if ($isCat -and $fl -and $cfg.CatEars -ne '0' -and -not ($pvSeason -and $cfg.CatEars -eq 'season')) {
+        # oreilles posées sur la capsule, comme dans Nyx
+        $earCv = New-Object System.Windows.Controls.Canvas; $earCv.IsHitTestVisible = $false
+        foreach ($sd in -1, 1) {
+            $ec = New-Object System.Windows.Controls.Canvas; $ec.Width = 16; $ec.Height = 14
+            $cst = [string]$cfg.CatStyle
+            $shp = switch ($cst) { 'kawaii' { @('M0,14 Q0,1 8,1.5 Q16,1 16,14 Z', 'M3.5,13 Q3.5,5 8,5 Q12.5,5 12.5,13 Z') } 'endormi' { @('M0,14 Q3,5 12,6 Q16,7 15.5,10.5 Q9,9.5 3,14 Z', '') } default { @('M0,14 Q-1,-2 9,1 Q14,4 16,14 Z', 'M3.5,13 Q3,3.5 9,4.8 Q12,7 13,13 Z') } }
+            $eCol = if ([string]$cfg.CatColor -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatColor } else { $null }
+            $iCol = switch ($cst) { 'tigre' { '#FFB98A' } 'siamois' { '#E7B9A8' } 'kawaii' { '#FFB3CF' } default { '#FF9AB8' } }
+            $eo = New-Object System.Windows.Shapes.Path; $eo.Data = [System.Windows.Media.Geometry]::Parse($shp[0])
+            $eo.Fill = $(if ($eCol) { Br $eCol } elseif ($gm -ge 2) { Br $cfg.Background ([math]::Min(1, $op + 0.5)) } else { $pl.Background }); $eo.Stroke = Br '#FFFFFF' 0.22; $eo.StrokeThickness = 0.8
+            $null = $ec.Children.Add($eo)
+            if ($cst -eq 'siamois') { $tp2 = New-Object System.Windows.Shapes.Path; $tp2.Data = [System.Windows.Media.Geometry]::Parse('M0.6,6 Q0,-1 9,1 Q12.5,3 14,6.5 Z'); $tp2.Fill = Br $(if ([string]$cfg.CatMark -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatMark } else { '#B08968' }); $null = $ec.Children.Add($tp2) }
+            if ($shp[1]) { $ei = New-Object System.Windows.Shapes.Path; $ei.Data = [System.Windows.Media.Geometry]::Parse($shp[1]); $ei.Fill = Br $iCol 0.8; $null = $ec.Children.Add($ei) }
+            $ec.RenderTransform = New-Object System.Windows.Media.ScaleTransform((-$sd), 1, 8, 14)
+            $pvEw = $(if ($cst -eq 'kawaii') { 10 } else { 11 }) * $zs
+            $ex2 = $ww / 2 + $sd * [math]::Max(24 * $zs, 10 * $zs + $pvEw / 2 + 6)
+            [System.Windows.Controls.Canvas]::SetLeft($ec, $ex2 - 8); [System.Windows.Controls.Canvas]::SetTop($ec, -13)
+            $null = $earCv.Children.Add($ec)
+        }
+        $null = $box.Children.Insert(0, $earCv)
+    }
+    $box
+}
+function New-PvBar($cfg) {
+    # aperçu de la barre du mode focus / jeu, collée en haut d'un petit bout d'écran
+    $zs = 1.0; try { $zs = PvN $cfg 'Scale' } catch {}
+    $withClock = $cfg.BarClock -eq '1'; $withEyes = $cfg.BarEyes -in 'peek', 'always'
+    $bsz = Bar-Size $cfg $zs
+    $barW = [math]::Max(70, (PvN $cfg 'WidthIdle') * $zs) + $bsz[1]
+    $barH = $bsz[0]; $fr = 5 * $zs; $rb = 4.5 * $zs; $wt = $barW + 2 * $fr
+    $scrBox = New-Object System.Windows.Controls.Border; $scrBox.Width = $wt + 16; $scrBox.Height = $barH + 18; $scrBox.CornerRadius = New-Object System.Windows.CornerRadius(4)
+    $scrBox.Background = Br '#FFFFFF' 0.14; $scrBox.BorderBrush = Br '#FFFFFF' 0.35; $scrBox.BorderThickness = New-Object System.Windows.Thickness(0, 1.5, 0, 0)
+    $cvb = New-Object System.Windows.Controls.Canvas; $cvb.ClipToBounds = $true; $scrBox.Child = $cvb
+    $bp = New-Object System.Windows.Shapes.Path; $bp.Fill = Br '#000000'
+    $bp.Data = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0,0 L{0},0 Q{1},0 {1},{2} L{1},{3} Q{1},{4} {5},{4} L{6},{4} Q{7},{4} {7},{3} L{7},{2} Q{7},0 0,0 Z',
+        $wt, ($wt - $fr), $fr, ($barH - $rb), $barH, ($wt - $fr - $rb), ($fr + $rb), $fr))
+    [System.Windows.Controls.Canvas]::SetLeft($bp, 8); $null = $cvb.Children.Add($bp)
+    if ($withEyes) {
+        $bcx = 8 + $(if ($withClock) { $fr + $(if ($bsz[2]) { 26 } else { 16 }) * $zs } else { $wt / 2 })
+        Add-BarFace $cvb $cfg $bcx $barH $zs $null
+    }
+    if ($withClock) {
+        $bc = New-Object System.Windows.Controls.TextBlock; $bc.FontSize = 10.5 * $zs; $bc.FontWeight = 'SemiBold'; $bc.Foreground = Br '#FFFFFF' 0.92; $bc.Text = (Get-Date).ToString('HH:mm')
+        $bc.Measure((New-Object System.Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+        $bx = if ($withEyes) { 8 + $wt - $fr - 9 * $zs - $bc.DesiredSize.Width } else { 8 + ($wt - $bc.DesiredSize.Width) / 2 }
+        [System.Windows.Controls.Canvas]::SetLeft($bc, $bx); [System.Windows.Controls.Canvas]::SetTop($bc, ($barH - 1.5 * $zs - $bc.DesiredSize.Height) / 2); $null = $cvb.Children.Add($bc)
+    }
+    $scrBox
+}
 function Update-Preview {
     try {
-        $E = $script:E; $pvPill = $script:pvPill; $pvEyes = $script:pvEyes
-        $h = SE-N 'Height'; $w = SE-N 'WidthWide'; $op = SE-N 'BackgroundOpacity'; $glass = SE-N 'Glass'
-        $pvPill.Width = $w; $pvPill.Height = $h
-        if ((SE-N 'Float') -gt 0) { $pvPill.CornerRadius = New-Object System.Windows.CornerRadius($h / 2); $pvPill.Margin = New-Object System.Windows.Thickness(0, 8, 0, 0) }
-        else { $pvPill.CornerRadius = New-Object System.Windows.CornerRadius(0, 0, ($h / 2), ($h / 2)); $pvPill.Margin = New-Object System.Windows.Thickness(0) }
-        if ($glass -ge 2) {
-            $pvPill.Background = GradStops 0 0 0 1 @(@('#FFFFFF', 0.28, 0), @($E.Background, ($op * 0.6), 0.45), @($E.Background, $op, 1))
-            $pvPill.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.75, 0), @('#FFFFFF', 0.12, 0.35), @('#FFFFFF', 0.45, 1)); $pvPill.BorderThickness = New-Object System.Windows.Thickness(1.2)
-        } elseif ($glass -ge 1) {
-            $pvPill.Background = Grad (ColA $E.GlassTint ($op * 0.9)) (ColA $E.Background ([math]::Min(1, $op + 0.08)))
-            $pvPill.BorderBrush = Grad (ColA '#FFFFFF' 0.05) (ColA '#FFFFFF' 0.22); $pvPill.BorderThickness = New-Object System.Windows.Thickness(1, 0, 1, 1)
-        } else { $pvPill.Background = Br $E.Background $op; $pvPill.BorderThickness = New-Object System.Windows.Thickness(0) }
-        $pvEyes.Height = $h; $pvEyes.Children.Clear()
-        $ew = SE-N 'EyeWidth'; $eh = SE-N 'EyeHeight'; $eg = SE-N 'EyeGap'; $er = SE-N 'EyeRoundness'
-        if ($E.Avatar -eq 'robot') { $er = 0.15 }
-        if ($E.Avatar -eq 'orb') {
-            $o = New-Object System.Windows.Shapes.Ellipse; $o.Width = 16; $o.Height = 16; $o.Fill = Br $E.Accent
-            $gl = New-Object System.Windows.Media.Effects.DropShadowEffect; $gl.ShadowDepth = 0; $gl.BlurRadius = 12; $gl.Color = Col $E.Accent; $o.Effect = $gl
-            [System.Windows.Controls.Canvas]::SetLeft($o, 16); [System.Windows.Controls.Canvas]::SetTop($o, $h / 2 - 8); $null = $pvEyes.Children.Add($o)
+        $row = $script:pvRow; $row.Children.Clear()
+        foreach ($mu in $false, $true) {
+            $colP = New-Object System.Windows.Controls.StackPanel; $colP.Margin = New-Object System.Windows.Thickness(9, 0, 9, 0); $colP.VerticalAlignment = 'Center'
+            $null = $colP.Children.Add((New-PvCapsule $script:E $mu))
+            $lb = New-Object System.Windows.Controls.TextBlock; $lb.Text = $(if ($mu) { 'musique' } else { 'au repos' }); $lb.FontSize = 11; $lb.Foreground = Br '#FFFFFF' 0.8
+            $lb.HorizontalAlignment = 'Center'; $lb.Margin = New-Object System.Windows.Thickness(0, 6, 0, 0)
+            $null = $colP.Children.Add($lb)
+            $null = $row.Children.Add($colP)
         }
-        if ($E.Avatar -eq 'cat') {
-            $ew = 11; $eh = 9; $eg = 10
-            $pvPill.Margin = New-Object System.Windows.Thickness(0, 20, 0, 0)
-            foreach ($sd in -1, 1) {
-                $c = New-Object System.Windows.Controls.Canvas
-                $o = New-Object System.Windows.Shapes.Path; $o.Data = [System.Windows.Media.Geometry]::Parse('M0,14 Q-1,-2 9,1 Q14,4 16,14 Z'); $o.Fill = Br $E.Background ([math]::Min(1, $op + 0.5))
-                $i = New-Object System.Windows.Shapes.Path; $i.Data = [System.Windows.Media.Geometry]::Parse('M3.5,13 Q3,3.5 9,4.8 Q12,7 13,13 Z'); $i.Fill = Br '#FF9AB8' 0.75
-                $null = $c.Children.Add($o); $null = $c.Children.Add($i)
-                $c.RenderTransform = New-Object System.Windows.Media.ScaleTransform(($sd * -1), 1, 8, 14)
-                $cx = if ($sd -lt 0) { 24 - $w / 2 + [math]::Max(14, $w * 0.2) } else { 24 + $w / 2 - [math]::Max(14, $w * 0.2) }
-                [System.Windows.Controls.Canvas]::SetLeft($c, $cx - 8); [System.Windows.Controls.Canvas]::SetTop($c, -8)
-                $null = $pvEyes.Children.Add($c)
-            }
-            $ns = New-Object System.Windows.Shapes.Path; $ns.Data = [System.Windows.Media.Geometry]::Parse('M -2.4,0 L 2.4,0 L 0,2.8 Z'); $ns.Fill = Br '#FF9AB8'
-            [System.Windows.Controls.Canvas]::SetLeft($ns, 24); [System.Windows.Controls.Canvas]::SetTop($ns, $h / 2 + $eh / 2 + 0.5); $null = $pvEyes.Children.Add($ns)
-        }
-        if ($E.Avatar -notin 'orb', 'none') { foreach ($sd in -1, 1) {
-            $eb = New-Object System.Windows.Controls.Border; $eb.Width = $ew; $eb.Height = $eh; $eb.Background = Br $E.Eyes
-            $eb.CornerRadius = New-Object System.Windows.CornerRadius([math]::Min($ew, $eh) / 2 * $er)
-            if ($E.Avatar -eq 'cat') { $eb.CornerRadius = New-Object System.Windows.CornerRadius(0); $eb.Clip = [System.Windows.Media.Geometry]::Parse([string]::Format($inv, 'M0 {1} Q{2} {3} {0} {1} Q{2} {4} 0 {1} Z', $ew, ($eh / 2), ($ew / 2), (-$eh * 0.45), ($eh * 1.45))) }
-            if ($E.EyeStyle -eq 'detailed') {
-                $pp = New-Object System.Windows.Shapes.Ellipse; if ($E.Avatar -eq 'cat') { $pp.Width = [math]::Max(1.8, $ew * 0.24); $pp.Height = $eh * 0.9 } else { $pp.Width = $ew * 0.66; $pp.Height = [math]::Min($eh * 0.66, $ew * 0.79) }; $pp.Fill = Br $E.Pupil
-                $eb.Child = $pp
-            }
-            [System.Windows.Controls.Canvas]::SetLeft($eb, 24 + $sd * $eg - $ew / 2); [System.Windows.Controls.Canvas]::SetTop($eb, $h / 2 - $eh / 2)
-            $null = $pvEyes.Children.Add($eb)
-        } }
-        foreach ($r in $script:pvEq.Children) { $r.Fill = Br $E.Accent }
-        $script:pvName.Text = "$($E.Name)  ·  aperçu"
-    } catch { Log "Aperçu : $_" }
+        # 3e aperçu : la barre du mode focus / jeu
+        $colB = New-Object System.Windows.Controls.StackPanel; $colB.Margin = New-Object System.Windows.Thickness(9, 0, 9, 0); $colB.VerticalAlignment = 'Center'
+        $null = $colB.Children.Add((New-PvBar $script:E))
+        $lbB = New-Object System.Windows.Controls.TextBlock; $lbB.Text = 'focus / jeu'; $lbB.FontSize = 11; $lbB.Foreground = Br '#FFFFFF' 0.8
+        $lbB.HorizontalAlignment = 'Center'; $lbB.Margin = New-Object System.Windows.Thickness(0, 6, 0, 0); $null = $colB.Children.Add($lbB)
+        $null = $row.Children.Add($colB)
+        $script:pvName.Text = "$($script:E.Name)  ·  aperçu"
+    } catch { Log "Aperçu : $_ $($_.ScriptStackTrace)" }
 }
 function New-Label($t, $sz = 13, $wt = 'Normal', $col = '#EDEDF2', $top = 0) {
     $l = New-Object System.Windows.Controls.TextBlock; $l.Text = $t; $l.FontSize = $sz; $l.FontWeight = $wt
@@ -2782,7 +4324,7 @@ function Add-Slider($key, $label, $min, $max, $step, $fmt = '0') {
     $null = $sp.Children.Add($val); $null = $sp.Children.Add($sl)
     Add-Row $label $sp
 }
-function Add-Color($key, $label) {
+function Add-Color($key, $label, $palette = $Swatches) {
     $sp = New-Object System.Windows.Controls.WrapPanel
     $prev = New-Object System.Windows.Controls.Border; $prev.Width = 22; $prev.Height = 22; $prev.CornerRadius = New-Object System.Windows.CornerRadius(11)
     $prev.BorderBrush = Br '#55FFFFFF'; $prev.BorderThickness = New-Object System.Windows.Thickness(1); $prev.Margin = New-Object System.Windows.Thickness(0, 0, 8, 0)
@@ -2793,7 +4335,7 @@ function Add-Color($key, $label) {
     $tb.Add_TextChanged({ param($s2, $e2)
         if ($s2.Text -match '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$') { $script:E[$s2.Tag[0]] = $s2.Text.ToUpper(); $s2.Tag[1].Background = Br $s2.Text; Update-Preview } })
     $null = $sp.Children.Add($prev); $null = $sp.Children.Add($tb)
-    foreach ($hex in $Swatches) {
+    foreach ($hex in $palette) {
         $b = New-Object System.Windows.Controls.Border; $b.Width = 16; $b.Height = 16; $b.CornerRadius = New-Object System.Windows.CornerRadius(8)
         $b.Background = Br $hex; $b.BorderBrush = Br '#40FFFFFF'; $b.BorderThickness = New-Object System.Windows.Thickness(1)
         $b.Margin = New-Object System.Windows.Thickness(2, 3, 2, 3); $b.Cursor = 'Hand'; $b.Tag = @($tb, $hex)
@@ -2806,7 +4348,21 @@ function Add-Choice($key, $label, $opts) {
     $cb = New-Object System.Windows.Controls.ComboBox
     foreach ($o in $opts) { $it = New-Object System.Windows.Controls.ComboBoxItem; $it.Content = $o[1]; $it.Tag = $o[0]; $null = $cb.Items.Add($it); if ($o[0] -eq $script:E[$key]) { $cb.SelectedItem = $it } }
     $cb.Tag = $key
-    $cb.Add_SelectionChanged({ param($s2, $e2) if ($s2.SelectedItem) { $script:E[$s2.Tag] = [string]$s2.SelectedItem.Tag; Update-Preview } })
+    $cb.Add_SelectionChanged({ param($s2, $e2)
+        if (-not $s2.SelectedItem) { return }
+        $old = $script:E[$s2.Tag]; $script:E[$s2.Tag] = [string]$s2.SelectedItem.Tag; Update-Preview
+        if ($s2.Tag -eq 'CatStyle' -and $old -ne $script:E.CatStyle) {
+            $cc = @{ noir = @('#FFFFFF', '#0E0E12', 'none'); kawaii = @('#FFFFFF', '#3A2550', 'cat'); endormi = @('#E8E8EA', '#0E0E12', 'none'); tigre = @('#FFD24A', '#1B130B', 'none'); siamois = @('#7FC7FF', '#1D2A3A', 'none') }[[string]$script:E.CatStyle]
+            if ($cc) { $script:E.Eyes = $cc[0]; $script:E.Pupil = $cc[1]; $script:E.Mouth = $cc[2]; if ($script:E.CatStyle -ne 'endormi') { $script:E.EyeStyle = 'detailed' } }
+            $fur = @{ noir = @('#18181C', '#C9731F'); kawaii = @('#18181C', '#C9731F'); endormi = @('#2A2C33', '#C9731F'); tigre = @('#C9731F', '#C9731F'); siamois = @('#EFE6D8', '#B08968') }[[string]$script:E.CatStyle]
+            if ($fur) { $script:E.CatColor = $fur[0]; $script:E.CatMark = $fur[1] }
+            $null = $script:setWin.Dispatcher.BeginInvoke([Action]{ Build-Form; Update-Preview })
+        }
+        if ($s2.Tag -eq 'Float' -and $old -ne $script:E.Float) { $null = $script:setWin.Dispatcher.BeginInvoke([Action]{ Build-Form; Update-Preview }) }
+        if ($s2.Tag -in 'Look', 'Avatar' -and $old -ne $script:E[$s2.Tag]) {
+            $lz = $LookSizes[[string]$script:E.Look]; if (-not $lz) { $lz = $LookSizes.classic }
+            if ($script:E.Avatar -ne 'cat') { $script:E.EyeWidth = $lz[0]; $script:E.EyeHeight = $lz[1]; $script:E.EyeGap = $lz[2] }
+            $null = $script:setWin.Dispatcher.BeginInvoke([Action]{ Build-Form; Update-Preview }) } })
     Add-Row $label $cb
 }
 function Build-Form {
@@ -2828,27 +4384,50 @@ function Build-Form {
     Add-Choice 'StreamVisible' 'Stream / captures' @(@('1', 'Visible (OBS, Discord…)'), @('0', 'Caché (verre plus fidèle)'))
     Add-Choice 'LockPos' 'Déplacement' @(@('0', 'Clic-glisser pour le déplacer'), @('1', 'Position verrouillée'))
     Add-Choice 'Float' 'Position' @(@('1', 'Flottante (capsule)'), @('0', 'Collée en haut (encoche)'))
-    Add-Color 'Background' 'Couleur'
+    Add-Color 'Background' 'Couleur' @('#000000', '#26282E', '#0D1A33', '#2A0F24', '#101114', '#F4F3EF', '#04101A', '#1E1030')
     Add-Slider 'BackgroundOpacity' 'Opacité' 0.2 1 0.05 '0.00'
+    Add-Section 'Apparence'
+    Add-Choice 'PillShape' 'Forme' @(@('pill', 'Pilule'), @('soft', 'Arrondie'), @('square', 'Carrée'))
+    if ($script:E.Look -ne 'hud') { Add-Choice 'Outline' 'Contour' @(@('none', 'Aucun'), @('thin', 'Fin'), @('glow', 'Lumineux'), @('aurore', 'Aurore (couleur de la pochette)')) }
+    Add-Choice 'IdleShow' 'Au repos, afficher' @(@('eyes', 'Les yeux'), @('clock', 'L''heure'), @('both', 'Les yeux et l''heure'))
+    Add-Choice 'Scale' 'Taille globale' @(@('0.85', 'Petit'), @('1', 'Moyen'), @('1.2', 'Grand'))
+    Add-Choice 'EnterAnim' 'Animation d''entrée' @(@('bounce', 'Rebond'), @('slide', 'Glisse'), @('fade', 'Fondu'), @('grow', 'Éclosion'))
+    Add-Choice 'Font' 'Police' @(@('Segoe UI', 'Segoe UI'), @('Segoe UI Variable Display', 'Segoe UI Variable'), @('Bahnschrift', 'Bahnschrift'), @('Consolas', 'Consolas (code)'), @('Georgia', 'Georgia'))
     Add-Section 'Couleurs'
     Add-Color 'Accent' 'Accent'
     Add-Color 'Text' 'Texte'
     Add-Color 'SubText' 'Texte secondaire'
     Add-Section 'Yeux'
     Add-Choice 'Avatar' 'Avatar' @(@('eyes', 'Yeux'), @('cat', 'Chat'))
-    Add-Choice 'EyeStyle' 'Style des yeux' @(@('simple', 'Simples'), @('detailed', 'Avec pupilles'))
+    if ($script:E.Avatar -eq 'cat') {
+        Add-Choice 'CatStyle' 'Style du chat' @(@('noir', 'Chat (uni)'), @('kawaii', 'Chaton kawaii'), @('endormi', 'Chat endormi'), @('tigre', 'Chat tigré (rayures)'), @('siamois', 'Siamois (taches)'))
+        Add-Color 'CatColor' 'Couleur du chat' @('#18181C', '#2A2C33', '#9AA0A6', '#FFFFFF', '#EFE6D8', '#C9731F', '#E0782F', '#8A6A5A')
+        if ($script:E.CatStyle -in 'tigre', 'siamois') { Add-Color 'CatMark' $(if ($script:E.CatStyle -eq 'tigre') { 'Couleur des rayures' } else { 'Couleur des taches' }) @('#C9731F', '#B08968', '#4A3528', '#1A1A1A', '#FFFFFF', '#E0782F', '#FFD24A', '#9AA0A6') }
+        if ($script:E.Float -ne '0') { Add-Choice 'CatEars' 'Oreilles' @(@('1', 'Toujours (même avec le bonnet)'), @('season', 'Oui, cachées par le bonnet de saison'), @('0', 'Sans oreilles')) }
+        else { $null = $script:F.Children.Add((New-Label 'Oreilles : impossibles quand Nyx est collé en haut (choisis « Flottante » pour les avoir).' 12 'Normal' '#8A8A96')) }
+    }
+    Add-Choice 'Mouth' 'Bouche' @(@('none', 'Aucune'), @('cat', 'Bouche de chat « :3 »'), @('smile', 'Petit sourire'))
+    if ($script:E.Avatar -ne 'cat') { Add-Choice 'Look' 'Dessin des yeux' @(@('classic', 'Classiques'), @('zen', 'Zen endormi'), @('kawaii', 'Kawaii'), @('hud', 'HUD Jarvis')) }
+    if (($script:E.Avatar -ne 'cat' -and $script:E.Look -notin 'zen', 'hud', 'kawaii') -or ($script:E.Avatar -eq 'cat' -and $script:E.CatStyle -notin 'kawaii', 'endormi')) { Add-Choice 'EyeStyle' 'Style des yeux' @(@('simple', 'Simples'), @('detailed', 'Avec pupilles')) }
     Add-Color 'Eyes' 'Couleur'
-    Add-Color 'Pupil' 'Pupilles'
-    Add-Slider 'EyeWidth' 'Largeur' 4 16 1
-    Add-Slider 'EyeHeight' 'Hauteur' 4 20 1
-    Add-Slider 'EyeGap' 'Écart' 4 16 1
-    Add-Slider 'EyeRoundness' 'Arrondi' 0 1 0.1 '0.0'
+    if (($script:E.Avatar -ne 'cat' -and $script:E.Look -notin 'zen', 'hud') -or ($script:E.Avatar -eq 'cat' -and $script:E.CatStyle -ne 'endormi')) { Add-Color 'Pupil' 'Pupilles' }
+    Add-Choice 'RestFace' 'Expression au repos' @(@('neutral', 'Neutre'), @('happy', 'Content'), @('tired', 'Fatigué'), @('sus', 'Méfiant'), @('random', 'Aléatoire (change de temps en temps)'))
+    Add-Choice 'Blink' 'Clignement' @(@('rare', 'Rare'), @('normal', 'Normal'), @('often', 'Fréquent'))
+    if ($script:E.Avatar -ne 'cat') {
+        Add-Slider 'EyeWidth' 'Largeur' 4 16 1
+        Add-Slider 'EyeHeight' 'Hauteur' 4 20 1
+        Add-Slider 'EyeGap' 'Écart' 4 16 1
+        if ($script:E.Look -notin 'zen', 'hud') { Add-Slider 'EyeRoundness' 'Arrondi' 0 1 0.1 '0.0' }
+    }
     Add-Section 'Taille'
     Add-Slider 'Height' 'Hauteur' 24 42 1
     Add-Slider 'WidthIdle' 'Largeur au repos' 60 160 2
     Add-Slider 'WidthWide' 'Largeur musique' 110 240 2
     Add-Slider 'OpenWidth' 'Largeur ouverte' 320 480 10
     Add-Section 'Musique'
+    Add-Choice 'EqStyle' 'Égaliseur' @(@('bars', 'Barres'), @('wave', 'Onde'), @('dots', 'Points'), @('none', 'Aucun'))
+    if ($script:E.Look -ne 'hud') { Add-Choice 'ArtStyle' 'Pochette' @(@('square', 'Carrée'), @('round', 'Ronde'), @('vinyl', 'Vinyle qui tourne'), @('hidden', 'Cachée')) }
+    Add-Choice 'ClickThrough' 'Clics sur la capsule' @(@('1', 'Traversent (survole 0,4 s pour l''utiliser)'), @('0', 'Toujours cliquable'))
     Add-Choice 'MusicLaunch' 'Ouvrir mon appli' @(@('0', 'Non, jamais'), @('1', 'Oui, quand je le demande'))
     $apps = Get-MusicApps; if ($apps.Count) { Add-Choice 'MusicApp' 'Mon appli' $apps }
     Add-Section 'Cerveau (discussion, 100 % local)'
@@ -2859,12 +4438,15 @@ function Build-Form {
     Add-Section 'Notes et post-it'
     Add-Choice 'PostItColor' 'Couleur des post-it' @(@('jaune', 'Jaune'), @('rose', 'Rose'), @('bleu', 'Bleu'), @('vert', 'Vert'), @('violet', 'Violet'), @('verre', 'Verre (comme Nyx)'))
     Add-Choice 'Seasonal' 'Déco de saison' @(@('1', 'Bonnet, citrouille, cœur…'), @('0', 'Jamais'))
-    Add-Choice 'SunStyle' 'Lunettes du midi' @(@('miroir', 'Miroir coucher de soleil'), @('noir', 'Noires classiques'))
     Add-Choice 'ClipHistory' 'Presse-papiers' @(@('1', 'Retenir mes 10 dernières copies'), @('0', 'Ne rien retenir'))
     Add-Choice 'Typewriter' 'Texte animé' @(@('1', 'S''écrit lettre par lettre'), @('0', 'Apparaît d''un coup'))
     Add-Section 'Comportement'
     Add-Slider 'PeekSeconds' 'Ouverture auto (s)' 0 10 1
-    Add-Choice 'GameMode' 'Mode jeu' @(@('1', 'Discret quand un jeu est en plein écran'), @('0', 'Jamais'))
+    Add-Choice 'AlertSound' 'Son des alertes' @(@('exclamation', 'Classique'), @('doux', 'Doux'), @('grave', 'Grave'), @('question', 'Léger'), @('none', 'Aucun'))
+    Add-Choice 'BarEyes' 'Yeux dans la barre' @(@('peek', 'De temps en temps'), @('always', 'Toujours'), @('none', 'Jamais'))
+    Add-Choice 'BarClock' 'Heure dans la barre' @(@('0', 'Non'), @('1', 'Oui'))
+    if ($script:E.Avatar -eq 'cat') { Add-Choice 'BarCat' 'Chat dans la barre' @(@('auto', 'Selon le style du chat'), @('almond', 'Yeux en amande'), @('nose', 'Amande + nez'), @('face', 'Visage complet'), @('kawaii', 'Chaton kawaii'), @('tigre', 'Tigré'), @('siamois', 'Siamois')) }
+    Add-Choice 'GameMode' 'Mode jeu' @(@('1', 'Trait noir quand un jeu est en plein écran'), @('0', 'Jamais'))
     Add-Row 'Raccourci' (New-SetTextBox 'Hotkey')
     $ck = New-Object System.Windows.Controls.CheckBox; $ck.Content = 'Lancer au démarrage de Windows'; $ck.Foreground = Br '#EDEDF2'
     $ck.IsChecked = Test-Path $startupLnk; $ck.Margin = New-Object System.Windows.Thickness(0, 6, 0, 0)
@@ -2881,8 +4463,7 @@ function Show-Settings {
         if ($script:setWin -and $script:setWin.IsVisible) { $script:setWin.Activate() | Out-Null; return }
         $script:E = [ordered]@{}; foreach ($k in $T.Keys) { $script:E[$k] = $T[$k] }
         $sw = [Windows.Markup.XamlReader]::Parse($script:setXaml); $script:setWin = $sw
-        $script:F = $sw.FindName('Form'); $script:pvPill = $sw.FindName('PvPill'); $script:pvEyes = $sw.FindName('PvEyes')
-        $script:pvEq = $sw.FindName('PvEq'); $script:pvName = $sw.FindName('PvName')
+        $script:F = $sw.FindName('Form'); $script:pvRow = $sw.FindName('PvRow'); $script:pvName = $sw.FindName('PvName')
         Build-Form; Update-Preview
         $sw.FindName('BtnCancel').Add_Click({ $script:setWin.Close() })
         $sw.FindName('BtnSave').Add_Click({ try { Save-Theme $script:E; $script:setWin.Close(); Restart-Nyx } catch { Log "Enregistrement : $_" } })
@@ -2915,7 +4496,7 @@ $script:glass = $null
 if ($glassMode -ge 2) { $script:glass = New-Object NyxGlass($win, $U.Pill, $U.Inner, $U.GlassImg, $U.GlassRim, [double]$PT, [double]$WinW, [bool]$float, [bool]$streamVisible) }
 $topTimer = New-Object System.Windows.Threading.DispatcherTimer
 $topTimer.Interval = [TimeSpan]::FromSeconds(2)
-$topTimer.Add_Tick({ if ($script:hwnd -ne [IntPtr]::Zero -and -not $S.typing) { [NyxWin]::Top($script:hwnd) } })
+$topTimer.Add_Tick({ if ($script:hwnd -ne [IntPtr]::Zero -and -not $S.typing) { [NyxWin]::Top($script:hwnd) }; if ($script:barOn -and $script:barHwnd) { [NyxWin]::Top($script:barHwnd) } })
 
 $win.Add_Loaded({
     try {
@@ -2932,10 +4513,22 @@ $win.Add_Loaded({
             Update-Orientation
         }
         $S.introUntil = (Get-Date).AddSeconds(1.3)
-        # apparition : la capsule tombe du haut avec un rebond
-        $drop = New-Object System.Windows.Media.TranslateTransform(0, -90); $U.Stack.RenderTransform = $drop
-        $bo = New-Object System.Windows.Media.Animation.BounceEase; $bo.Bounces = 2; $bo.Bounciness = 3; $bo.EasingMode = 'EaseOut'
-        Anim $drop $P.TY 0 900 $bo 150
+        # apparition (option « Animation d'entrée »)
+        switch ($T.EnterAnim) {
+            'slide' { $drop = New-Object System.Windows.Media.TranslateTransform(0, -90); $U.Stack.RenderTransform = $drop; Anim $drop $P.TY 0 520 $easeOut 150 }
+            'fade' { $win.Opacity = 0; Anim $win $P.Op 1 700 $easeOut 150 }
+            'grow' {
+                $grow = New-Object System.Windows.Media.ScaleTransform(0.15, 0.15); $U.Stack.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0); $U.Stack.RenderTransform = $grow
+                $win.Opacity = 0; Anim $win $P.Op 1 250 $easeOut 150
+                $popE = New-Object System.Windows.Media.Animation.BackEase; $popE.EasingMode = 'EaseOut'; $popE.Amplitude = 0.6
+                Anim $grow $P.SX 1 620 $popE 150; Anim $grow $P.SY 1 620 $popE 150
+            }
+            default {
+                $drop = New-Object System.Windows.Media.TranslateTransform(0, -90); $U.Stack.RenderTransform = $drop
+                $bo = New-Object System.Windows.Media.Animation.BounceEase; $bo.Bounces = 2; $bo.Bounciness = 3; $bo.EasingMode = 'EaseOut'
+                Anim $drop $P.TY 0 900 $bo 150
+            }
+        }
         Render-Notes; foreach ($n in @($notes | Where-Object Pinned)) { Show-PostIt $n }
         Log 'Nyx démarré.'
     } catch { Log "Loaded : $_ $($_.ScriptStackTrace)" }
