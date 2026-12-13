@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.5'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.6'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -181,6 +181,105 @@ public static class NyxC4 {
       if (bc < 0 || v > bv) { bv = v; bc = c; } if (v > a) a = v;
     }
     return bc < 0 ? 3 : bc;
+  }
+}
+public static class NyxCalc {
+  // Calculatrice : + - * / ^ ** % (pourcentage ou modulo) mod ! ( ) sqrt abs round floor ceil sin cos tan (degrés) ln log exp pi e
+  public static double Eval(string expr) {
+    var p = new NyxCalcParser(expr);
+    double v = p.Expr(); p.Ws();
+    if (p.Pos < p.Src.Length) throw new System.Exception("Je ne comprends pas « " + p.Src.Substring(p.Pos) + " »");
+    return v;
+  }
+}
+public class NyxCalcParser {
+  public string Src; public int Pos;
+  public NyxCalcParser(string s) { Src = s ?? ""; Pos = 0; }
+  public void Ws() { while (Pos < Src.Length && char.IsWhiteSpace(Src[Pos])) Pos++; }
+  char Peek() { Ws(); return Pos < Src.Length ? Src[Pos] : '\0'; }
+  bool Eat(string t) {
+    Ws();
+    if (Pos + t.Length <= Src.Length && string.Compare(Src, Pos, t, 0, t.Length, System.StringComparison.OrdinalIgnoreCase) == 0) {
+      if (char.IsLetter(t[0]) && Pos + t.Length < Src.Length && char.IsLetter(Src[Pos + t.Length])) return false;
+      Pos += t.Length; return true;
+    }
+    return false;
+  }
+  static double Mod(double a, double b) { if (b == 0) throw new System.Exception("Modulo par zéro"); double r = a % b; if (r != 0 && ((r < 0) != (b < 0))) r += b; return r; }
+  public double Expr() {
+    double v = Term();
+    while (true) { if (Eat("+")) v += Term(); else if (Eat("-")) v -= Term(); else return v; }
+  }
+  double Term() {
+    double v = Unary();
+    while (true) {
+      if (Eat("*")) v *= Unary();
+      else if (Eat("/")) { double d = Unary(); if (d == 0) throw new System.Exception("Division par zéro"); v /= d; }
+      else if (Eat("mod")) v = Mod(v, Unary());
+      else if (Eat("%")) v = Mod(v, Unary());
+      else return v;
+    }
+  }
+  double Unary() { if (Eat("-")) return -Unary(); if (Eat("+")) return Unary(); return Power(); }
+  double Power() {
+    double b = Postfix();
+    if (Eat("^") || Eat("**")) return System.Math.Pow(b, Unary());
+    return b;
+  }
+  double Postfix() {
+    double v = Primary();
+    while (true) {
+      char c = Peek();
+      if (c == '!') { Pos++; v = Fact(v); continue; }
+      if (c == '%') {
+        // « 15 % » = 0,15 ; mais « 10 % 3 » = modulo (laissé à Term)
+        int save = Pos; Pos++; char n = Peek();
+        if (char.IsDigit(n) || n == '(' || n == '.' || char.IsLetter(n)) { Pos = save; return v; }
+        v /= 100; continue;
+      }
+      return v;
+    }
+  }
+  static double Fact(double v) {
+    if (v < 0 || v != System.Math.Floor(v) || v > 170) throw new System.Exception("Factorielle impossible");
+    double r = 1; for (int i = 2; i <= (int)v; i++) r *= i; return r;
+  }
+  double Primary() {
+    char c = Peek();
+    if (c == '(') { Pos++; double v = Expr(); if (!Eat(")")) throw new System.Exception("Parenthèse fermante manquante"); return v; }
+    if (char.IsDigit(c) || c == '.') {
+      int st = Pos;
+      while (Pos < Src.Length && (char.IsDigit(Src[Pos]) || Src[Pos] == '.')) Pos++;
+      if (Pos < Src.Length && (Src[Pos] == 'e' || Src[Pos] == 'E') && Pos + 1 < Src.Length && (char.IsDigit(Src[Pos + 1]) || ((Src[Pos + 1] == '-' || Src[Pos + 1] == '+') && Pos + 2 < Src.Length && char.IsDigit(Src[Pos + 2])))) {
+        Pos += 2; while (Pos < Src.Length && char.IsDigit(Src[Pos])) Pos++;
+      }
+      double d;
+      if (!double.TryParse(Src.Substring(st, Pos - st), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d)) throw new System.Exception("Nombre invalide");
+      return d;
+    }
+    if (char.IsLetter(c)) {
+      int st = Pos; while (Pos < Src.Length && char.IsLetter(Src[Pos])) Pos++;
+      string name = Src.Substring(st, Pos - st).ToLowerInvariant();
+      if (name == "pi") return System.Math.PI;
+      if (name == "e") return System.Math.E;
+      double a = Peek() == '(' ? Primary() : Power();
+      switch (name) {
+        case "sqrt": case "racine": if (a < 0) throw new System.Exception("Racine d'un nombre négatif"); return System.Math.Sqrt(a);
+        case "abs": return System.Math.Abs(a);
+        case "round": case "arrondi": return System.Math.Round(a, System.MidpointRounding.AwayFromZero);
+        case "floor": return System.Math.Floor(a);
+        case "ceil": return System.Math.Ceiling(a);
+        case "sin": return System.Math.Sin(a * System.Math.PI / 180);
+        case "cos": return System.Math.Cos(a * System.Math.PI / 180);
+        case "tan": return System.Math.Tan(a * System.Math.PI / 180);
+        case "ln": if (a <= 0) throw new System.Exception("Logarithme impossible"); return System.Math.Log(a);
+        case "log": if (a <= 0) throw new System.Exception("Logarithme impossible"); return System.Math.Log10(a);
+        case "exp": return System.Math.Exp(a);
+      }
+      throw new System.Exception("Fonction inconnue : " + name);
+    }
+    if (c == '\0') throw new System.Exception("Calcul incomplet");
+    throw new System.Exception("Je ne comprends pas « " + c + " »");
   }
 }
 "@ -ReferencedAssemblies System.Windows.Forms
@@ -1175,6 +1274,9 @@ function Parse-When([string]$s) {
 }
 function Handle-Say([string]$raw) {
     $raw = $raw.Trim(); if (-not $raw) { return }
+    if ($raw -match '^(ouvre |lance )?(la )?(calculatrice|calculette)\s*$') { Show-Calc; return }
+    if ($raw -match '^calc(ul(e)?)?\s*$') { Show-Calc; return }
+    if (Try-Calc $raw) { return }   # un calcul n'est jamais pris pour un minuteur
     Log "> $raw"
     if ($raw -match '^(?:post-?it|colle|épingle|epingle)\s*(?:sur le bureau)?\s*:?\s*(.+)$') { $null = Add-Note $Matches[1] $true; Reply 'Post-it collé !' 'Déplace-le où tu veux · double-clic pour modifier' 5 'happy'; return }
     if ($raw -match '^(?:note|notes?\s*:|pense-?b[eê]te|ajoute une note)\s*:?\s*(.+)$' -and $raw -notmatch '^notes\s*$') { $n = Add-Note $Matches[1]; $S.notesUntil = (Get-Date).AddSeconds(6); Reply 'Noté !' $n.Text 5 'happy'; return }
@@ -1676,7 +1778,7 @@ function Fmt-HM($sec) { $neg = $sec -lt 0; $sec = [math]::Abs($sec); $h = [math]
     if ($neg) { "-$o" } else { $o } }
 function Try-Calc([string]$raw) {
     $x = $raw.ToLower().Trim().TrimEnd('?', '=', ' ')
-    $x = [regex]::Replace($x, "^(calcule|calcul|combien (font|fait)|ça fait combien|ca fait combien|c'est combien)\s*", '')
+    $x = [regex]::Replace($x, "^(calcule|calcul|combien (font|fait)|ça fait combien|ca fait combien|c'est combien)\s*:?\s*", '')
     # durées : 3h20 + 45 min
     if ($x -match '\d\s*(h|min|mn|s)\b|\dh\d' -and $x -match '[+\-]' -and $x -notmatch '[a-gi-ln-rt-z]{3,}') {
         $total = 0; $ok = $true
@@ -1691,15 +1793,136 @@ function Try-Calc([string]$raw) {
     # 15 % de 80
     $m = [regex]::Match($x, '^(-?\d+(?:[.,]\d+)?)\s*%\s*(?:de|du|des|of|sur)\s*(-?\d+(?:[.,]\d+)?)\s*(?:€|eur|euros?|\$)?$')
     if ($m.Success) { $v = [double]($m.Groups[1].Value -replace ',', '.') / 100 * [double]($m.Groups[2].Value -replace ',', '.'); Reply $raw ("= " + (Fmt-Num $v)) 8 'happy'; return $true }
-    $e = $x -replace '€|\$|\beuros?\b|\beur\b', '' -replace '(\d),(\d)', '$1.$2'
-    $e = $e -replace '\bfois\b|×', '*' -replace '(?<=\d)\s*x\s*(?=[\d(])', '*' -replace 'divis[ée]e? par|÷', '/' -replace '\bplus\b', '+' -replace '\bmoins\b', '-'
-    $e = [regex]::Replace($e, '(\d+(?:\.\d+)?)\s*%', '($1/100)')
-    $e = $e.Trim()
-    if ($e -match '^[\d\.\s\+\-\*/\(\)]+$' -and $e -match '\d' -and $e -match '\d\s*[\+\-\*/]\s*[\d(]') {
-        try { $v = (New-Object System.Data.DataTable).Compute($e, $null); Reply $raw ("= " + (Fmt-Num $v)) 8 'happy'; return $true } catch { }
-    }
-    return $false
+    $ex = Calc-Normalize $x
+    if (-not (Calc-IsExpr $ex)) { return $false }
+    $r = Calc-Run $ex
+    if ($r[0]) { Calc-AddHist $x $r[1]; Reply $x ("= " + $r[1]) 20 'happy' } else { Reply 'Calcul impossible' $r[1] 6 'confused' }
+    return $true
 }
+# ------------------------- Calculatrice -------------------------
+$CalcWords = @('mod', 'sqrt', 'racine', 'abs', 'round', 'arrondi', 'floor', 'ceil', 'sin', 'cos', 'tan', 'ln', 'log', 'exp', 'pi', 'e')
+$script:calcHist = New-Object System.Collections.Generic.List[object]
+function Calc-Normalize([string]$x) {
+    $ex = ' ' + $x.ToLower() + ' '
+    $ex = $ex -replace '€|\$|\beuros?\b|\beur\b', ' '
+    # espaces des milliers : « 24 000 000 » -> 24000000
+    do { $old = $ex; $ex = [regex]::Replace($ex, '(\d)[   ](\d{3})(?!\d)', '$1$2') } while ($ex -ne $old)
+    $ex = $ex -replace '(\d),(\d)', '$1.$2'
+    $ex = $ex -replace 'multipli[ée]e? par|\bfois\b|×|·', '*' -replace '(?<=[\d)])\s*x\s*(?=[\d(])', '*'
+    $ex = $ex -replace 'divis[ée]e? par|÷', '/' -replace '\bplus\b', '+' -replace '\bmoins\b|−|–', '-'
+    $ex = $ex -replace '\bmodulo\b', ' mod ' -replace '\bpuissance\b|\bexposant\b', '^' -replace '\bau carr[ée]\b|²', '^2' -replace '\bau cube\b|³', '^3'
+    $ex = $ex -replace '\bracine (carr[ée]e )?(de )?', 'sqrt ' -replace '√', ' sqrt ' -replace 'π', ' pi '
+    $ex.Trim()
+}
+function Calc-IsExpr([string]$ex) {
+    if ($ex -notmatch '\d|\bpi\b') { return $false }
+    if ($ex -notmatch '^[\d\.\s\+\-\*/\^\(\)%!a-z]+$') { return $false }
+    foreach ($wd in [regex]::Matches($ex, '[a-z]+')) { if ($CalcWords -notcontains $wd.Value -and $wd.Value -notmatch '^e\d') { return $false } }
+    ($ex -match '[\+\*/\^%!(]|[a-z]' -or $ex -match '\d\s*-\s*[\d(]')
+}
+function Calc-Fmt([double]$v) {
+    if ([double]::IsNaN($v) -or [double]::IsInfinity($v)) { return 'impossible' }
+    $av = [math]::Abs($v)
+    if ($av -ne 0 -and ($av -ge 1e15 -or $av -lt 1e-6)) { return $v.ToString('0.#########e0', $fr) }
+    ([math]::Round($v, 10)).ToString('#,0.##########', $fr)
+}
+function Calc-Run([string]$ex) {
+    # renvoie @(ok, texte du résultat, valeur)
+    try { $v = [NyxCalc]::Eval($ex); return @($true, (Calc-Fmt $v), $v) }
+    catch { $msg = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }; return @($false, $msg, $null) }
+}
+function Calc-AddHist([string]$expr, [string]$res) {
+    $script:calcHist.Insert(0, @($expr, $res)); while ($script:calcHist.Count -gt 12) { $script:calcHist.RemoveAt($script:calcHist.Count - 1) }
+    if ($script:calcWin) { Calc-RenderHist }
+}
+
+function Show-Calc([string]$start = '') {
+    try {
+        if ($script:calcWin) { $script:calcWin.Activate() | Out-Null; if ($start) { $script:calcBox.Text = $start; $script:calcBox.CaretIndex = $start.Length }; return }
+        $w = [Windows.Markup.XamlReader]::Parse(($gamesXaml -replace 'Width="440"', 'Width="360"' -replace 'Title="Jeux de Nyx"', 'Title="Calculatrice de Nyx"')); $script:calcWin = $w
+        $pb = Popup-Brushes; $card = $w.FindName('Card'); $card.Background = $pb.Bg; $card.BorderBrush = $pb.Rim
+        $w.FontFamily = New-Object System.Windows.Media.FontFamily $T.Font
+        foreach ($n in 'Title', 'Close', 'Icon') { $w.FindName($n).Foreground = $textBr }
+        $w.FindName('Title').Text = 'Calculatrice'; $w.FindName('Icon').Text = [string][char]0xE8EF; $w.FindName('Tabs').Visibility = 'Collapsed'
+        $w.FindName('Close').Add_MouseLeftButtonDown({ param($s9, $e9) $e9.Handled = $true; $script:calcWin.Close() })
+        $w.FindName('Head').Add_MouseLeftButtonDown({ param($s9, $e9) if ($e9.Handled) { return }; try { $script:calcWin.DragMove() } catch {} })
+        $sp = New-Object System.Windows.Controls.StackPanel; $null = $w.FindName('Body').Children.Add($sp)
+        # écran : le calcul (modifiable au clavier) et le résultat en direct
+        $scr = New-Object System.Windows.Controls.Border; $scr.CornerRadius = New-Object System.Windows.CornerRadius(14); $scr.Background = Br '#000000' 0.25; $scr.Padding = New-Object System.Windows.Thickness(12, 8, 12, 10)
+        $scrSp = New-Object System.Windows.Controls.StackPanel; $scr.Child = $scrSp
+        $box = New-Object System.Windows.Controls.TextBox; $box.FontSize = 20; $box.Background = $null; $box.BorderThickness = New-Object System.Windows.Thickness(0)
+        $box.Foreground = $textBr; $box.CaretBrush = $textBr; $box.TextAlignment = 'Right'; $box.Text = $start; $script:calcBox = $box
+        $res = New-TextBlockG '' 30 'Bold'; $res.TextAlignment = 'Right'; $res.TextWrapping = 'NoWrap'; $res.Cursor = 'Hand'; $res.ToolTip = 'Cliquer pour copier'; $script:calcRes = $res
+        $res.Add_MouseLeftButtonUp({ $tx = $script:calcRes.Text -replace '^=\s*', ''; if ($tx) { try { [System.Windows.Clipboard]::SetText($tx); $script:calcRes.Text = "= $tx  (copié)" } catch {} } })
+        $null = $scrSp.Children.Add($box); $null = $scrSp.Children.Add($res); $null = $sp.Children.Add($scr)
+        $box.Add_TextChanged({ Calc-Preview })
+        $box.Add_PreviewKeyDown({ param($s2, $e2) if ($e2.Key -eq 'Return') { $e2.Handled = $true; Calc-Equals } elseif ($e2.Key -eq 'Escape') { $script:calcWin.Close() } })
+        # pavé
+        $keys = @('C', '⌫', '(', ')', 'mod', '7', '8', '9', '÷', '√', '4', '5', '6', '×', '^', '1', '2', '3', '−', '%', '0', '.', '±', '+', '=')
+        $grid = New-Object System.Windows.Controls.Primitives.UniformGrid; $grid.Columns = 5; $grid.Margin = New-Object System.Windows.Thickness(0, 12, 0, 0)
+        foreach ($k in $keys) {
+            $kb = New-Object System.Windows.Controls.Border; $kb.CornerRadius = New-Object System.Windows.CornerRadius(12); $kb.Height = 44; $kb.Margin = New-Object System.Windows.Thickness(3); $kb.Cursor = 'Hand'; $kb.Tag = $k
+            $isOp = $k -in '÷', '×', '−', '+', '^', '%', 'mod', '√', '(', ')'
+            $kb.Background = $(if ($k -eq '=') { Br $T.Accent 0.9 } elseif ($k -in 'C', '⌫') { Br '#FF4D6D' 0.22 } elseif ($isOp) { Br '#FFFFFF' 0.12 } else { Br '#FFFFFF' 0.06 })
+            $kt = New-TextBlockG $k $(if ($k -eq 'mod') { 14 } else { 18 }) 'SemiBold'; $kt.HorizontalAlignment = 'Center'; $kt.VerticalAlignment = 'Center'; $kb.Child = $kt
+            $kb.Add_MouseEnter({ param($s2, $e2) $s2.Opacity = 0.8 }); $kb.Add_MouseLeave({ param($s2, $e2) $s2.Opacity = 1 })
+            $kb.Add_MouseLeftButtonUp({ param($s2, $e2) Calc-Key ([string]$s2.Tag) })
+            $null = $grid.Children.Add($kb)
+        }
+        $null = $sp.Children.Add($grid)
+        $hl = New-TextBlockG 'Historique' 12 'SemiBold' $subBr; $hl.Margin = New-Object System.Windows.Thickness(4, 12, 0, 4); $null = $sp.Children.Add($hl)
+        $hist = New-Object System.Windows.Controls.StackPanel; $script:calcHistPanel = $hist
+        $hsv = New-Object System.Windows.Controls.ScrollViewer; $hsv.MaxHeight = 150; $hsv.VerticalScrollBarVisibility = 'Auto'; $hsv.Content = $hist; $null = $sp.Children.Add($hsv)
+        $tip = New-TextBlockG 'Clavier : tape ton calcul puis Entrée · mod = reste · ^ = puissance · 5! = factorielle · sin/cos en degrés' 11 'Normal' $subBr; $tip.Margin = New-Object System.Windows.Thickness(4, 8, 0, 0); $null = $sp.Children.Add($tip)
+        $w.Add_Closed({ $script:calcWin = $null })
+        Calc-RenderHist; Calc-Preview
+        Pop-In $w; $w.Show(); $w.Activate() | Out-Null; $box.Focus() | Out-Null; $box.CaretIndex = $box.Text.Length
+    } catch { Log "Calculatrice : $_ $($_.ScriptStackTrace)" }
+}
+function Calc-Preview {
+    $tx = $script:calcBox.Text
+    if (-not $tx.Trim()) { $script:calcRes.Text = ''; return }
+    $r = Calc-Run (Calc-Normalize $tx)
+    $script:calcRes.Text = $(if ($r[0]) { "= $($r[1])" } else { '' })
+    $script:calcRes.Foreground = $textBr
+}
+function Calc-Equals {
+    $tx = $script:calcBox.Text; if (-not $tx.Trim()) { return }
+    $r = Calc-Run (Calc-Normalize $tx)
+    if ($r[0]) {
+        Calc-AddHist $tx $r[1]
+        $raw = ([double]$r[2]).ToString('R', [Globalization.CultureInfo]::InvariantCulture)
+        if ($raw -match 'E') { $raw = ([double]$r[2]).ToString('0.###############', [Globalization.CultureInfo]::InvariantCulture) }
+        $script:calcBox.Text = $raw; $script:calcBox.CaretIndex = $raw.Length; $script:calcRes.Text = "= $($r[1])"
+    } else { $script:calcRes.Text = $r[1]; $script:calcRes.Foreground = Br '#FF6B6B' }
+}
+function Calc-Key([string]$k) {
+    $box = $script:calcBox
+    switch ($k) {
+        'C' { $box.Text = '' }
+        '⌫' { if ($box.Text.Length) { $box.Text = $box.Text.Substring(0, $box.Text.Length - 1) } }
+        '=' { Calc-Equals }
+        '±' { $box.Text = $(if ($box.Text -match '^-\((.*)\)$') { $Matches[1] } elseif ($box.Text) { "-($($box.Text))" } else { '-' }) }
+        '√' { $box.Text += 'sqrt(' }
+        'mod' { $box.Text += ' mod ' }
+        '÷' { $box.Text += '/' } '×' { $box.Text += '*' } '−' { $box.Text += '-' }
+        default { $box.Text += $k }
+    }
+    $box.CaretIndex = $box.Text.Length; $box.Focus() | Out-Null
+}
+function Calc-RenderHist {
+    $hp = $script:calcHistPanel; if (-not $hp) { return }; $hp.Children.Clear()
+    if ($script:calcHist.Count -eq 0) { $null = $hp.Children.Add((New-TextBlockG 'Tes calculs apparaîtront ici' 12 'Normal' $subBr)); return }
+    foreach ($h in $script:calcHist) {
+        $row = New-Object System.Windows.Controls.Border; $row.CornerRadius = New-Object System.Windows.CornerRadius(8); $row.Padding = New-Object System.Windows.Thickness(8, 4, 8, 4); $row.Cursor = 'Hand'; $row.Tag = $h[0]
+        $row.Background = Br '#FFFFFF' 0.001
+        $rt = New-TextBlockG "$($h[0])  =  $($h[1])" 13 'Normal'; $rt.TextWrapping = 'NoWrap'; $rt.TextTrimming = 'CharacterEllipsis'; $row.Child = $rt
+        $row.Add_MouseEnter({ param($s2, $e2) $s2.Background = Br '#FFFFFF' 0.08 }); $row.Add_MouseLeave({ param($s2, $e2) $s2.Background = Br '#FFFFFF' 0.001 })
+        $row.Add_MouseLeftButtonUp({ param($s2, $e2) $script:calcBox.Text = [string]$s2.Tag; $script:calcBox.CaretIndex = $script:calcBox.Text.Length; $script:calcBox.Focus() | Out-Null })
+        $null = $hp.Children.Add($row)
+    }
+}
+
 $UnitDefs = @(
     @('L', 1000, 'km', 'kilometre', 'kilomètre', 'kilometres', 'kilomètres'), @('L', 1, 'm', 'metre', 'mètre', 'metres', 'mètres'), @('L', 0.01, 'cm', 'centimetre', 'centimètre', 'centimètres'), @('L', 0.001, 'mm', 'millimètre', 'millimètres'),
     @('L', 1609.344, 'mile', 'miles', 'mi'), @('L', 0.9144, 'yard', 'yards', 'yd'), @('L', 0.3048, 'pied', 'pieds', 'ft', 'feet', 'foot'), @('L', 0.0254, 'pouce', 'pouces', 'inch', 'inches', 'po'),
@@ -2280,7 +2503,7 @@ $Book = @(
     @{ N = 'Rappels'; I = 0xE7ED; D = 'Des rappels à une date et une heure. Ils sont gardés même après un redémarrage.'; X = @('rappel demain 18h sport', 'fais-moi penser à sortir les poubelles ce soir', 'rappel dans 20 min linge', 'rappel le 24/12 cadeau', 'rappels', 'supprime rappel 2'); Tip = 'Sans heure précisée, un rappel est mis à 9 h.' }
     @{ N = 'Comptes à rebours'; I = 0xE787; D = 'Compte les jours jusqu''à un événement. La capsule affiche J-x, avec des confettis le jour J.'; X = @('événement vacances le 20/12', 'mon anniversaire le 3 mars', 'événements', 'supprime événement 1'); Tip = 'Le bonjour du matin te rappelle ton prochain événement.' }
     @{ N = 'Notes et post-it'; I = 0xE70B; D = 'Des notes rapides sous la capsule, et des post-it à coller sur ton bureau.'; X = @('note : acheter du lait', 'post-it : appeler Léa', 'notes', 'efface les notes cochées'); Tip = 'Sur un post-it : glisse pour le déplacer, double-clic pour le modifier.' }
-    @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('15 % de 80', '120 € / 4', '3h20 + 45 min', '5 miles en km', '350 °F en °C', '2 tasses en ml'); Tip = 'Marche aussi avec livres, onces, pieds, pouces, km/h, mph…' }
+    @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('calculatrice', '6 000 / 24 000 000', '17 mod 5', '2^10', 'racine de 144', '5!', '15 % de 80', '3h20 + 45 min', '5 miles en km', '350 °F en °C'); Tip = 'Dis « calculatrice » pour l''ouvrir avec un pavé et l''historique. Les espaces dans les grands nombres sont compris.' }
     @{ N = 'Presse-papiers'; I = 0xE8C8; D = 'Nyx retient tes 10 dernières copies (en mémoire seulement, jamais enregistrées) pour les ressortir.'; X = @('copies', 'copie 2'); Tip = 'Les copies des gestionnaires de mots de passe sont ignorées.' }
     @{ N = 'Jeux et hasard'; I = 0xE7FC; D = 'Des mini-jeux dans une fenêtre, et du hasard directement dans la capsule.'; X = @('jeux', 'morpion', 'puissance 4', 'puissance 4 à 2', 'bataille navale', 'pong à 2', 'pendu', 'démineur', '2048', 'snake', 'tetris', 'runner', 'chifoumi', 'devine le nombre', 'réflexe', 'lance un dé', 'pile ou face'); Tip = 'Les jeux à deux (morpion, puissance 4, bataille navale, pong, pendu) se jouent contre Nyx ou à 2 joueurs. Tes records sont gardés.' }
     @{ N = 'Courses'; I = 0xE7BF; D = 'Une liste de courses à cocher. Chaque lundi, tout se décoche pour la nouvelle semaine.'; X = @('courses : lait, pain, oeufs', 'courses', 'vide les courses'); Tip = 'Tu peux aussi ajouter des articles directement dans la fenêtre.' }
@@ -4199,6 +4422,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
     '1.4.5' = 'Nyx vérifie les mises à jour à chaque démarrage (et toutes les 6 heures)'
     '1.4.4' = 'Les questions de Nyx s''affichent en entier, avec les bons boutons'
     '1.4.3' = 'Nyx ouvert ne sort plus de l''écran quand il est placé près d''un bord'
