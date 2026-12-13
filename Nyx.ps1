@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.8'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.6.2'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -4528,8 +4528,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
-    '1.4.8' = 'Le calendrier s''ouvre correctement'
-    '1.4.7' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
+    '1.4.6.2' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
     '1.4.5' = 'Nyx vérifie les mises à jour à chaque démarrage (et toutes les 6 heures)'
     '1.4.4' = 'Les questions de Nyx s''affichent en entier, avec les bons boutons'
