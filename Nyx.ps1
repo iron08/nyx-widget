@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.6'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.8'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -1275,6 +1275,7 @@ function Parse-When([string]$s) {
 function Handle-Say([string]$raw) {
     $raw = $raw.Trim(); if (-not $raw) { return }
     if ($raw -match '^(ouvre |lance )?(la )?(calculatrice|calculette)\s*$') { Show-Calc; return }
+    if ($raw -match '^(ouvre |affiche )?(le |mon )?(calendrier|agenda|planning)\s*$') { Show-Calendar; return }
     if ($raw -match '^calc(ul(e)?)?\s*$') { Show-Calc; return }
     if (Try-Calc $raw) { return }   # un calcul n'est jamais pris pour un minuteur
     Log "> $raw"
@@ -1282,7 +1283,7 @@ function Handle-Say([string]$raw) {
     if ($raw -match '^(?:note|notes?\s*:|pense-?b[eê]te|ajoute une note)\s*:?\s*(.+)$' -and $raw -notmatch '^notes\s*$') { $n = Add-Note $Matches[1]; $S.notesUntil = (Get-Date).AddSeconds(6); Reply 'Noté !' $n.Text 5 'happy'; return }
     if ($raw -match '^(?:mes\s+)?notes\s*\??$') { if ($notes.Count) { $S.notesUntil = (Get-Date).AddSeconds(10); Reply "$($notes.Count) note(s)" 'Survole-moi pour les voir' 6 'happy' } else { Reply 'Aucune note' 'Essaie : « note : acheter du lait »' 6 'normal' }; return }
     if ($raw -match '^(?:efface|supprime|vide)\s+(?:les\s+|mes\s+)?notes\s*(faites|coch[ée]es)?') { if ($Matches[1]) { foreach ($x in @($notes | Where-Object Done)) { $notes.Remove($x); Close-PostIt $x.Id } } else { foreach ($x in @($notes)) { Close-PostIt $x.Id }; $notes.Clear() }; Save-Notes; Render-Notes; Reply 'Notes effacées' '' 4 'normal'; return }
-    if ($raw -match '^(?:compte [aà] rebours|[ée]v[ée]nement|j-|jour j)\s*:?\s*(.+)$' -and $Matches[1] -match $DateRx) { Add-EventFrom $Matches[1]; return }
+    if ($raw -match '^(?:compte [aà] rebours|[ée]v[ée]nement|evenement|j-|jour j)\s*:?\s*(.+)$') { $evText = $Matches[1]; if ($evText -match $DateRx) { Add-EventFrom $evText; return } }
     if ($raw -match '^(?:mes\s+)?[ée]v[ée]nements\s*\??$') { if ($events.Count) { $i = 0; Reply "$($events.Count) événement(s)" (($events | Sort-Object Date | ForEach-Object { $i++; "$i. $($_.Label) ($([int]($_.Date - (Get-Date).Date).TotalDays) j)" }) -join ' · ') 10 'happy' } else { Reply 'Aucun événement' 'Essaie : « événement vacances le 20/12 »' 6 'normal' }; return }
     if ($raw -match '^(?:supprime|efface|annule)\s+(?:l.)?[ée]v[ée]nement\s*(\d+)') { $sorted = @($events | Sort-Object Date); $k = [int]$Matches[1]; if ($k -ge 1 -and $k -le $sorted.Count) { $events.Remove($sorted[$k - 1]); Save-Events; Reply 'Événement supprimé' $sorted[$k - 1].Label 4 'normal' } else { Reply 'Hmm…' "Pas d'événement n°$k" 4 'confused' }; return }
     if ($raw -match '^(chrono|chronom[eè]tre|lance (le |un )?chrono)\s*$') {
@@ -1726,6 +1727,111 @@ function Add-EventFrom([string]$text) {
     $null = $events.Add([pscustomobject]@{ Label = $label; Date = $p.When.Date }); Save-Events
     $d = [int]($p.When.Date - (Get-Date).Date).TotalDays
     Reply 'Compte à rebours lancé' "$label · J-$d" 6 'happy'
+}
+
+# ------------------------- Calendrier -------------------------
+$script:calMonth = (Get-Date).Date.AddDays(1 - (Get-Date).Day); $script:calSel = (Get-Date).Date
+function Show-Calendar {
+    try {
+        if ($script:calWin) { $script:calWin.Activate() | Out-Null; Cal-Render; return }
+        $w = [Windows.Markup.XamlReader]::Parse(($gamesXaml -replace 'Width="440"', 'Width="400"' -replace 'Title="Jeux de Nyx"', 'Title="Calendrier de Nyx"')); $script:calWin = $w
+        $pb = Popup-Brushes; $card = $w.FindName('Card'); $card.Background = $pb.Bg; $card.BorderBrush = $pb.Rim
+        $w.FontFamily = New-Object System.Windows.Media.FontFamily $T.Font
+        foreach ($n in 'Title', 'Close', 'Icon') { $w.FindName($n).Foreground = $textBr }
+        $w.FindName('Title').Text = 'Calendrier'; $w.FindName('Icon').Text = [string][char]0xE787; $w.FindName('Tabs').Visibility = 'Collapsed'
+        $w.FindName('Close').Add_MouseLeftButtonDown({ param($s9, $e9) $e9.Handled = $true; $script:calWin.Close() })
+        $w.FindName('Head').Add_MouseLeftButtonDown({ param($s9, $e9) if ($e9.Handled) { return }; try { $script:calWin.DragMove() } catch {} })
+        $w.Add_PreviewKeyDown({ param($s2, $e2) if ($e2.Key -eq 'Escape') { $s2.Close() } })
+        $w.Add_Closed({ $script:calWin = $null })
+        $script:calBody = $w.FindName('Body')
+        $script:calMonth = (Get-Date).Date.AddDays(1 - (Get-Date).Day); $script:calSel = (Get-Date).Date
+        Cal-Render
+        Pop-In $w; $w.Show(); $w.Activate() | Out-Null
+    } catch { Log "Calendrier : $_ $($_.ScriptStackTrace)" }
+}
+function Cal-Items([datetime]$day) {
+    # ce qui tombe ce jour-là : événements (comptes à rebours) puis rappels (déjà triés par heure)
+    # (une vraie liste, renvoyée telle quelle : PowerShell « aplatissait » un jour à un seul élément)
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($ev in $events) { if ($ev.Date.Date -eq $day.Date) { $list.Add(@('event', $ev.Label, $null, $ev)) } }
+    foreach ($rm in $reminders) { if ($rm.When.Date -eq $day.Date) { $list.Add(@('rem', $rm.Msg, $rm.When, $rm)) } }
+    , $list
+}
+function Cal-Render {
+    $body = $script:calBody; if (-not $body) { return }; $body.Children.Clear()
+    $sp = New-Object System.Windows.Controls.StackPanel; $null = $body.Children.Add($sp)
+    # en-tête du mois
+    $hd = New-Object System.Windows.Controls.DockPanel; $hd.Margin = New-Object System.Windows.Thickness(0, 0, 0, 8)
+    $prev = New-Chip "$([char]0x2039)" { $script:calMonth = $script:calMonth.AddMonths(-1); Cal-Render }; $null = $hd.Children.Add($prev)
+    $next = New-Chip "$([char]0x203A)" { $script:calMonth = $script:calMonth.AddMonths(1); Cal-Render }; [System.Windows.Controls.DockPanel]::SetDock($next, 'Right'); $null = $hd.Children.Add($next)
+    $tod = New-Chip "Aujourd'hui" { $script:calMonth = (Get-Date).Date.AddDays(1 - (Get-Date).Day); $script:calSel = (Get-Date).Date; Cal-Render }; [System.Windows.Controls.DockPanel]::SetDock($tod, 'Right'); $null = $hd.Children.Add($tod)
+    $mt = New-TextBlockG ((Get-Culture).TextInfo.ToTitleCase($script:calMonth.ToString('MMMM yyyy', $fr))) 17 'SemiBold'; $mt.HorizontalAlignment = 'Center'; $mt.VerticalAlignment = 'Center'; $null = $hd.Children.Add($mt)
+    $null = $sp.Children.Add($hd)
+    # jours de la semaine
+    $wk = New-Object System.Windows.Controls.Primitives.UniformGrid; $wk.Columns = 7
+    foreach ($dn in 'L', 'M', 'M', 'J', 'V', 'S', 'D') { $wt = New-TextBlockG $dn 11 'SemiBold' $subBr; $wt.HorizontalAlignment = 'Center'; $null = $wk.Children.Add($wt) }
+    $null = $sp.Children.Add($wk)
+    # grille du mois (6 semaines)
+    $grid = New-Object System.Windows.Controls.Primitives.UniformGrid; $grid.Columns = 7; $grid.Rows = 6; $grid.Margin = New-Object System.Windows.Thickness(0, 4, 0, 0)
+    $first = $script:calMonth; $offset = ([int]$first.DayOfWeek + 6) % 7; $start = $first.AddDays(-$offset); $today = (Get-Date).Date
+    for ($i = 0; $i -lt 42; $i++) {
+        $day = $start.AddDays($i); $inMonth = $day.Month -eq $first.Month
+        $cell = New-Object System.Windows.Controls.Border; $cell.Height = 42; $cell.Margin = New-Object System.Windows.Thickness(2); $cell.CornerRadius = New-Object System.Windows.CornerRadius(10); $cell.Cursor = 'Hand'; $cell.Tag = $day
+        $cell.Background = $(if ($day -eq $script:calSel) { Br $T.Accent 0.35 } else { Br '#FFFFFF' $(if ($inMonth) { 0.05 } else { 0.015 }) })
+        if ($day -eq $today) { $cell.BorderBrush = $accent; $cell.BorderThickness = New-Object System.Windows.Thickness(1.5) }
+        $cg = New-Object System.Windows.Controls.StackPanel; $cg.VerticalAlignment = 'Center'
+        $nt = New-TextBlockG ([string]$day.Day) 13 $(if ($day -eq $today) { 'Bold' } else { 'Normal' }) $(if ($inMonth) { $null } else { $subBr }); $nt.HorizontalAlignment = 'Center'; $null = $cg.Children.Add($nt)
+        $its = Cal-Items $day
+        if ($its.Count) {
+            $dots = New-Object System.Windows.Controls.StackPanel; $dots.Orientation = 'Horizontal'; $dots.HorizontalAlignment = 'Center'; $dots.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0)
+            for ($q = 0; $q -lt [math]::Min(3, $its.Count); $q++) { $it = $its[$q]; $dt = New-Object System.Windows.Shapes.Ellipse; $dt.Width = 5; $dt.Height = 5; $dt.Margin = New-Object System.Windows.Thickness(1, 0, 1, 0); $dt.Fill = $(if ($it[0] -eq 'event') { $accent } else { Br '#FFB020' }); $null = $dots.Children.Add($dt) }
+            $null = $cg.Children.Add($dots)
+        }
+        $cell.Child = $cg
+        $cell.Add_MouseLeftButtonUp({ param($s2, $e2) $script:calSel = [datetime]$s2.Tag; if ($script:calSel.Month -ne $script:calMonth.Month) { $script:calMonth = $script:calSel.AddDays(1 - $script:calSel.Day) }; Cal-Render })
+        $null = $grid.Children.Add($cell)
+    }
+    $null = $sp.Children.Add($grid)
+    # le jour choisi
+    $sel = $script:calSel
+    $dl = New-TextBlockG ((Get-Culture).TextInfo.ToTitleCase($sel.ToString('dddd d MMMM', $fr)) + $(if ($sel -gt $today) { "  ·  J-$([int]($sel - $today).TotalDays)" } elseif ($sel -eq $today) { "  ·  aujourd'hui" } else { '' })) 14 'SemiBold'
+    $dl.Margin = New-Object System.Windows.Thickness(4, 12, 0, 6); $null = $sp.Children.Add($dl)
+    $its = Cal-Items $sel
+    if (-not $its.Count) { $em = New-TextBlockG 'Rien de prévu ce jour-là' 12 'Normal' $subBr; $em.Margin = New-Object System.Windows.Thickness(4, 0, 0, 6); $null = $sp.Children.Add($em) }
+    for ($q = 0; $q -lt $its.Count; $q++) {
+        $it = $its[$q]
+        $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = New-Object System.Windows.Thickness(0, 2, 0, 2)
+        $del = New-TextBlockG ([string][char]0xE711) 10 'Normal' $subBr; $del.FontFamily = New-Object System.Windows.Media.FontFamily 'Segoe MDL2 Assets'; $del.Padding = New-Object System.Windows.Thickness(8, 4, 6, 4); $del.Cursor = 'Hand'; $del.Tag = $it[3]; $del.ToolTip = 'Supprimer'
+        $del.Background = Br '#000000' 0.01
+        $del.Add_MouseLeftButtonUp({ param($s2, $e2) $obj = $s2.Tag; if ($events.Contains($obj)) { $events.Remove($obj); Save-Events } elseif ($reminders.Contains($obj)) { $reminders.Remove($obj); Save-Reminders }; Cal-Render })
+        [System.Windows.Controls.DockPanel]::SetDock($del, 'Right'); $null = $row.Children.Add($del)
+        $dot = New-Object System.Windows.Shapes.Ellipse; $dot.Width = 8; $dot.Height = 8; $dot.Margin = New-Object System.Windows.Thickness(6, 0, 8, 0); $dot.Fill = $(if ($it[0] -eq 'event') { $accent } else { Br '#FFB020' }); $null = $row.Children.Add($dot)
+        $txt = if ($it[0] -eq 'event') { "$($it[1])  (compte à rebours)" } else { "$($it[2].ToString('HH:mm'))  $($it[1])" }
+        $null = $row.Children.Add((New-TextBlockG $txt 13))
+        $null = $sp.Children.Add($row)
+    }
+    # ajouter quelque chose ce jour-là
+    $add = New-Object System.Windows.Controls.TextBox; $add.Height = 34; $add.FontSize = 13; $add.Margin = New-Object System.Windows.Thickness(0, 8, 0, 4); $add.Padding = New-Object System.Windows.Thickness(10, 0, 10, 0)
+    $add.VerticalContentAlignment = 'Center'; $add.BorderThickness = New-Object System.Windows.Thickness(0); $add.Background = Br '#FFFFFF' 0.08; $add.Foreground = $textBr; $add.CaretBrush = $textBr
+    $script:calAdd = $add; $null = $sp.Children.Add($add)
+    $hint = New-TextBlockG 'Écris puis Entrée : « anniversaire de Léa » = compte à rebours, « 18h dentiste » = rappel à 18 h' 11 'Normal' $subBr; $hint.Margin = New-Object System.Windows.Thickness(4, 0, 0, 0); $null = $sp.Children.Add($hint)
+    $add.Add_KeyDown({ param($s2, $e2) if ($e2.Key -eq 'Return') { $e2.Handled = $true; Cal-Add $script:calAdd.Text } })
+}
+function Cal-Add([string]$txt) {
+    $txt = $txt.Trim(); if (-not $txt) { return }
+    $sel = $script:calSel
+    $m = [regex]::Match($txt, '(?:\b[aà]\s+)?\b(\d{1,2})\s*(?:h|:)\s*(\d{2})?(?!\d)')
+    if ($m.Success -and [int]$m.Groups[1].Value -lt 24) {
+        # une heure dans le texte : c'est un rappel
+        $when = $sel.AddHours([int]$m.Groups[1].Value).AddMinutes($(if ($m.Groups[2].Success) { [int]$m.Groups[2].Value } else { 0 }))
+        $msg = ($txt.Remove($m.Index, $m.Length) -replace '\s+', ' ').Trim(); if (-not $msg) { $msg = 'Rappel' }
+        if ($when -le (Get-Date)) { Reply 'Ce moment est passé' 'Choisis un jour ou une heure à venir' 4 'confused'; return }
+        $null = $reminders.Add([pscustomobject]@{ When = $when; Msg = ($msg.Substring(0, 1).ToUpper() + $msg.Substring(1)) }); Save-Reminders
+    } else {
+        if ($sel -lt (Get-Date).Date) { Reply 'Ce jour est passé' 'Choisis un jour à venir' 4 'confused'; return }
+        $null = $events.Add([pscustomobject]@{ Label = ($txt.Substring(0, 1).ToUpper() + $txt.Substring(1)); Date = $sel }); Save-Events
+    }
+    Cal-Render
 }
 
 # ---- Bonjour du matin ----
@@ -2501,7 +2607,7 @@ $Book = @(
     @{ N = 'Musique'; I = 0xE8D6; D = 'Nyx affiche ce que tu écoutes (Spotify, YouTube, Deezer…), danse sur le son et peut contrôler la lecture.'; X = @('mets de la musique', 'pause', 'suivante', 'reviens en arrière', 'mets ma playlist chill', 'playlist chill = lien', 'c''est quoi cette musique ?'); Tip = 'Pour que Nyx ouvre ton appli de musique, active-le dans Personnaliser… → Musique. Lien d''une playlist : dans Spotify, clic droit → Partager → Copier le lien.' }
     @{ N = 'Minuteurs et chrono'; I = 0xE916; D = 'Lance un ou plusieurs minuteurs, ou un chronomètre. Le temps restant s''affiche dans la capsule.'; X = @('minuteur 10 min pâtes', '5 min', 'réveille-moi dans une demi-heure', 'annule le minuteur', 'chrono', 'stop'); Tip = 'Quand un minuteur sonne, clique sur Nyx pour arrêter l''alerte.' }
     @{ N = 'Rappels'; I = 0xE7ED; D = 'Des rappels à une date et une heure. Ils sont gardés même après un redémarrage.'; X = @('rappel demain 18h sport', 'fais-moi penser à sortir les poubelles ce soir', 'rappel dans 20 min linge', 'rappel le 24/12 cadeau', 'rappels', 'supprime rappel 2'); Tip = 'Sans heure précisée, un rappel est mis à 9 h.' }
-    @{ N = 'Comptes à rebours'; I = 0xE787; D = 'Compte les jours jusqu''à un événement. La capsule affiche J-x, avec des confettis le jour J.'; X = @('événement vacances le 20/12', 'mon anniversaire le 3 mars', 'événements', 'supprime événement 1'); Tip = 'Le bonjour du matin te rappelle ton prochain événement.' }
+    @{ N = 'Calendrier et comptes à rebours'; I = 0xE787; D = 'Un vrai calendrier avec tes événements et rappels, et des comptes à rebours J-x (confettis le jour J).'; X = @('calendrier', 'événement vidéo anglais le 20/12', 'événement anniversaire le 3 mars', 'événements', 'supprime événement 1'); Tip = 'Dans le calendrier, clique sur un jour puis écris : « anniversaire de Léa » (compte à rebours) ou « 18h dentiste » (rappel).' }
     @{ N = 'Notes et post-it'; I = 0xE70B; D = 'Des notes rapides sous la capsule, et des post-it à coller sur ton bureau.'; X = @('note : acheter du lait', 'post-it : appeler Léa', 'notes', 'efface les notes cochées'); Tip = 'Sur un post-it : glisse pour le déplacer, double-clic pour le modifier.' }
     @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('calculatrice', '6 000 / 24 000 000', '17 mod 5', '2^10', 'racine de 144', '5!', '15 % de 80', '3h20 + 45 min', '5 miles en km', '350 °F en °C'); Tip = 'Dis « calculatrice » pour l''ouvrir avec un pavé et l''historique. Les espaces dans les grands nombres sont compris.' }
     @{ N = 'Presse-papiers'; I = 0xE8C8; D = 'Nyx retient tes 10 dernières copies (en mémoire seulement, jamais enregistrées) pour les ressortir.'; X = @('copies', 'copie 2'); Tip = 'Les copies des gestionnaires de mots de passe sont ignorées.' }
@@ -4422,6 +4528,8 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.8' = 'Le calendrier s''ouvre correctement'
+    '1.4.7' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
     '1.4.5' = 'Nyx vérifie les mises à jour à chaque démarrage (et toutes les 6 heures)'
     '1.4.4' = 'Les questions de Nyx s''affichent en entier, avec les bons boutons'
