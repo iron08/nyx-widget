@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.6.2'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.7'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -282,7 +282,113 @@ public class NyxCalcParser {
     throw new System.Exception("Je ne comprends pas « " + c + " »");
   }
 }
-"@ -ReferencedAssemblies System.Windows.Forms
+// ---- Fenêtres : barre de titre sombre, et Nyx séparé de PowerShell dans la barre des tâches
+public static class NyxChrome {
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+  [DllImport("shell32.dll")] static extern int SetCurrentProcessExplicitAppUserModelID([MarshalAs(UnmanagedType.LPWStr)] string id);
+  public static void Dark(IntPtr h, int caption, int text) {
+    int on = 1;
+    if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4);
+    DwmSetWindowAttribute(h, 35, ref caption, 4);   // couleur de la barre (Windows 11)
+    DwmSetWindowAttribute(h, 36, ref text, 4);      // couleur du titre (Windows 11)
+  }
+  public static void Light(IntPtr h) {
+    int off = 0, caption = 0x00F0F2F2, text = 0x00211C1C;
+    if (DwmSetWindowAttribute(h, 20, ref off, 4) != 0) DwmSetWindowAttribute(h, 19, ref off, 4);
+    DwmSetWindowAttribute(h, 35, ref caption, 4); DwmSetWindowAttribute(h, 36, ref text, 4);
+  }
+  public static void AppId(string id) { try { SetCurrentProcessExplicitAppUserModelID(id); } catch { } }
+}
+// ---- Menu de l'icône (zone de notification) : sombre, arrondi, icônes et interrupteurs
+public class NyxMenuRenderer : System.Windows.Forms.ToolStripProfessionalRenderer {
+  [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
+  System.Drawing.Color acc;
+  System.Drawing.Font glyphFont;
+  public bool Rounded;
+  System.Drawing.Color Bg = System.Drawing.Color.FromArgb(30, 31, 38);
+  System.Drawing.Color Line = System.Drawing.Color.FromArgb(58, 59, 70);
+  System.Drawing.Color TextCol = System.Drawing.Color.FromArgb(238, 238, 242);
+  System.Drawing.Color Dim = System.Drawing.Color.FromArgb(140, 142, 152);
+  int borderCol = 0x00463B3A;
+  public void SetLight(bool l) {
+    Bg = l ? System.Drawing.Color.FromArgb(249, 249, 251) : System.Drawing.Color.FromArgb(30, 31, 38);
+    Line = l ? System.Drawing.Color.FromArgb(222, 222, 228) : System.Drawing.Color.FromArgb(58, 59, 70);
+    TextCol = l ? System.Drawing.Color.FromArgb(28, 28, 33) : System.Drawing.Color.FromArgb(238, 238, 242);
+    Dim = l ? System.Drawing.Color.FromArgb(110, 112, 122) : System.Drawing.Color.FromArgb(140, 142, 152);
+    borderCol = l ? 0x00E4DEDE : 0x00463B3A;
+  }
+  public NyxMenuRenderer(int r, int g, int b) {
+    acc = System.Drawing.Color.FromArgb(r, g, b);
+    RoundedEdges = false;
+    foreach (string fn in new string[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" }) {
+      System.Drawing.Font f = new System.Drawing.Font(fn, 10.5f);
+      if (f.Name == fn) { glyphFont = f; break; }
+      f.Dispose();
+    }
+  }
+  // coins arrondis + liseré discret (Windows 11 ; sans effet sur Windows 10)
+  public void Style(IntPtr h) {
+    int pref = 2; int col = borderCol;
+    if (DwmSetWindowAttribute(h, 33, ref pref, 4) == 0) { Rounded = true; DwmSetWindowAttribute(h, 34, ref col, 4); }
+  }
+  static System.Drawing.Drawing2D.GraphicsPath RoundRect(System.Drawing.Rectangle r, int rad) {
+    System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath(); int d = rad * 2;
+    p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+    p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+    p.CloseFigure(); return p;
+  }
+  protected override void OnRenderToolStripBackground(System.Windows.Forms.ToolStripRenderEventArgs e) {
+    using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(Bg)) e.Graphics.FillRectangle(br, e.AffectedBounds);
+  }
+  protected override void OnRenderImageMargin(System.Windows.Forms.ToolStripRenderEventArgs e) { }
+  protected override void OnRenderToolStripBorder(System.Windows.Forms.ToolStripRenderEventArgs e) {
+    if (Rounded) return;
+    using (System.Drawing.Pen p = new System.Drawing.Pen(Line)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+  }
+  protected override void OnRenderMenuItemBackground(System.Windows.Forms.ToolStripItemRenderEventArgs e) {
+    if (!e.Item.Selected || !e.Item.Enabled) return;
+    System.Drawing.Graphics g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+    System.Drawing.Rectangle r = new System.Drawing.Rectangle(4, 1, e.Item.Width - 9, e.Item.Height - 3);
+    using (System.Drawing.Drawing2D.GraphicsPath gp = RoundRect(r, 6))
+    using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(70, acc))) g.FillPath(br, gp);
+  }
+  protected override void OnRenderItemCheck(System.Windows.Forms.ToolStripItemImageRenderEventArgs e) { }
+  protected override void OnRenderSeparator(System.Windows.Forms.ToolStripSeparatorRenderEventArgs e) {
+    int y = e.Item.Height / 2;
+    using (System.Drawing.Pen p = new System.Drawing.Pen(Line)) e.Graphics.DrawLine(p, 12, y, e.Item.Width - 12, y);
+  }
+  protected override void OnRenderItemText(System.Windows.Forms.ToolStripItemTextRenderEventArgs e) {
+    System.Windows.Forms.ToolStripMenuItem mi = e.Item as System.Windows.Forms.ToolStripMenuItem;
+    bool main = mi == null || e.Text == mi.Text;
+    e.TextColor = !e.Item.Enabled ? Dim : (main ? TextCol : Dim);
+    base.OnRenderItemText(e);
+    if (mi == null || !main) return;
+    System.Drawing.Graphics g = e.Graphics;
+    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+    string glyph = mi.Tag as string;
+    if (glyph != null && glyphFont != null) {
+      using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(mi.Selected ? TextCol : Dim))
+      using (System.Drawing.StringFormat sf = new System.Drawing.StringFormat()) {
+        sf.Alignment = System.Drawing.StringAlignment.Center; sf.LineAlignment = System.Drawing.StringAlignment.Center;
+        g.DrawString(glyph, glyphFont, br, new System.Drawing.RectangleF(6, 0, 24, mi.Height), sf);
+      }
+    }
+    if (mi.Name == "toggle") {
+      // petit interrupteur à droite
+      int sw = 28, sh = 15, sx = mi.Width - sw - 14, sy = (mi.Height - sh) / 2;
+      System.Drawing.Rectangle tr = new System.Drawing.Rectangle(sx, sy, sw, sh);
+      using (System.Drawing.Drawing2D.GraphicsPath gp = RoundRect(tr, sh / 2)) {
+        if (mi.Checked) { using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(acc)) g.FillPath(br, gp); }
+        else { using (System.Drawing.Pen p = new System.Drawing.Pen(Dim, 1.3f)) g.DrawPath(p, gp); }
+      }
+      int k = sh - 6, kx = mi.Checked ? sx + sw - k - 3 : sx + 3;
+      using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(mi.Checked ? System.Drawing.Color.White : Dim)) g.FillEllipse(br, kx, sy + 3, k, k);
+    }
+  }
+}
+"@ -ReferencedAssemblies System.Windows.Forms, System.Drawing
+[NyxChrome]::AppId('Nyx.Widget')
 $wpfRefs = @([System.Windows.Window].Assembly.Location, [System.Windows.UIElement].Assembly.Location, [System.Windows.DependencyObject].Assembly.Location, [System.Xaml.XamlReader].Assembly.Location)
 Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices;
@@ -298,9 +404,17 @@ public class NyxGlass {
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
   [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr dc, int m);
   [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int sw, int sh, int op);
+  [StructLayout(LayoutKind.Sequential)] struct BMI { public int biSize; public int biWidth; public int biHeight; public short biPlanes; public short biBitCount; public int biCompression; public int biSizeImage; public int biXPels; public int biYPels; public int biClrUsed; public int biClrImportant; public int m0; public int m1; public int m2; }
+  [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint start, uint lines, [Out] byte[] bits, ref BMI bmi, uint usage);
   Window win; Border pill; Border img; Border rim; Grid inner; double pt; double winW; bool flt; bool below;
   DispatcherTimer timer; string key = ""; double lastW = -1, lastH = -1, lastR = -1;
+  WriteableBitmap wb; byte[] src, dst, tmp; int bw, bh;
+  double W, H, boxTop, boxH, rr;
   public bool Paused;
+  public bool Below { get { return below; } set { if (value != below) { below = value; key = ""; } } }
+  public bool Frost;            // verre dépoli : flou fort, pas d'effet de lentille
+  public double Refract = 1.0;  // force de la lentille sur les bords
+  public double Luma = 0.3;     // luminosité moyenne du fond (0 = noir, 1 = blanc)
   public NyxGlass(Window w, Border pill, Grid inner, Border img, Border rim, double padTop, double winW, bool flt, bool below) {
     this.below = below;
     this.win = w; this.pill = pill; this.inner = inner; this.img = img; this.rim = rim; this.pt = padTop; this.winW = winW; this.flt = flt;
@@ -316,6 +430,55 @@ public class NyxGlass {
     Rect rc = flt ? new Rect(0, 0, w, h) : new Rect(0, -r, w, h + r);
     inner.Clip = new RectangleGeometry(rc, r, r);
     rim.CornerRadius = pill.CornerRadius;
+    foreach (object c in inner.Children) { Border b = c as Border; if (b != null && (b.Name == "GlassTint" || b.Name == "GlassSheen" || b.Name == "GlassImg")) b.CornerRadius = pill.CornerRadius; }
+  }
+  // distance au bord de la capsule (positive à l'intérieur), en pixels de l'image réduite
+  double EdgeDist(double x, double y) {
+    double cxp = x - W / 2, cyp = y - (boxTop + boxH / 2);
+    double qx = Math.Abs(cxp) - (W / 2 - rr), qy = Math.Abs(cyp) - (boxH / 2 - rr);
+    double ox = Math.Max(qx, 0), oy = Math.Max(qy, 0);
+    return -(Math.Sqrt(ox * ox + oy * oy) + Math.Min(Math.Max(qx, qy), 0) - rr);
+  }
+  int Sample(double x, double y, int ch) {
+    if (x < 0) x = 0; if (y < 0) y = 0; if (x > bw - 1.001) x = bw - 1.001; if (y > bh - 1.001) y = bh - 1.001;
+    int x0 = (int)x, y0 = (int)y; double fx = x - x0, fy = y - y0;
+    int i00 = (y0 * bw + x0) * 4 + ch, i10 = i00 + 4, i01 = i00 + bw * 4, i11 = i01 + 4;
+    double v = src[i00] * (1 - fx) * (1 - fy) + src[i10] * fx * (1 - fy) + src[i01] * (1 - fx) * fy + src[i11] * fx * fy;
+    return (int)v;
+  }
+  void Blur(byte[] a, byte[] b, int r) {
+    // flou « boîte » séparable : horizontal a->b puis vertical b->a (le résultat revient dans a)
+    int n = 2 * r + 1;
+    for (int y = 0; y < bh; y++) for (int c = 0; c < 3; c++) {
+      int sum = 0; for (int k = -r; k <= r; k++) sum += a[(y * bw + Math.Min(bw - 1, Math.Max(0, k))) * 4 + c];
+      for (int x = 0; x < bw; x++) {
+        b[(y * bw + x) * 4 + c] = (byte)(sum / n);
+        int xo = Math.Max(0, x - r), xi = Math.Min(bw - 1, x + r + 1);
+        sum += a[(y * bw + xi) * 4 + c] - a[(y * bw + xo) * 4 + c];
+      }
+    }
+    for (int x = 0; x < bw; x++) for (int c = 0; c < 3; c++) {
+      int sum = 0; for (int k = -r; k <= r; k++) sum += b[(Math.Min(bh - 1, Math.Max(0, k)) * bw + x) * 4 + c];
+      for (int y = 0; y < bh; y++) {
+        a[(y * bw + x) * 4 + c] = (byte)(sum / n);
+        int yo = Math.Max(0, y - r), yi = Math.Min(bh - 1, y + r + 1);
+        sum += b[(yi * bw + x) * 4 + c] - b[(yo * bw + x) * 4 + c];
+      }
+    }
+  }
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  byte[] side;
+  // copie (réduite) d'une zone de l'écran dans buf, en BGRA
+  bool Grab(int cx, int cy, int cw, int chh, int sw, int sh, byte[] buf) {
+    IntPtr scr = GetDC(IntPtr.Zero); IntPtr mem = CreateCompatibleDC(scr);
+    IntPtr bmp = CreateCompatibleBitmap(scr, sw, sh); IntPtr old = SelectObject(mem, bmp);
+    SetStretchBltMode(mem, 4);   // HALFTONE : la réduction fait déjà un premier flou propre
+    StretchBlt(mem, 0, 0, sw, sh, scr, cx, cy, cw, chh, 0x00CC0020);
+    SelectObject(mem, old);
+    BMI bi = new BMI(); bi.biSize = 40; bi.biWidth = sw; bi.biHeight = -sh; bi.biPlanes = 1; bi.biBitCount = 32; bi.biCompression = 0;
+    int got = GetDIBits(mem, bmp, 0, (uint)sh, buf, ref bi, 0);
+    DeleteObject(bmp); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
+    return got > 0;
   }
   void Capture() {
     if (Paused) return;
@@ -323,30 +486,173 @@ public class NyxGlass {
     if (w < 4 || h < 4) return;
     string k = ((int)w) + "x" + ((int)h);
     if (k != key) { key = k; return; }          // en pleine animation : on attend
-    PresentationSource src = PresentationSource.FromVisual(win);
-    double d = src != null ? src.CompositionTarget.TransformToDevice.M11 : 1;
+    PresentationSource ps = PresentationSource.FromVisual(win);
+    double d = ps != null ? ps.CompositionTarget.TransformToDevice.M11 : 1;
     Point o = pill.TranslatePoint(new Point(0, 0), win);
-    double inset = 0.07, px = win.Left + o.X, py = win.Top + o.Y;
-    int cx = (int)((px + w * inset) * d), cy = (int)((py + h * inset) * d);
-    // Mode stream : Nyx reste visible aux captures, on prend donc la bande juste sous lui
-    if (below) cy = (int)((py + h + 3) * d);
-    int cw = (int)(w * (1 - 2 * inset) * d), ch = (int)(h * (1 - 2 * inset) * d);
-    if (cw < 4 || ch < 4) return;
-    int sw = Math.Max(2, cw / 10), sh = Math.Max(2, ch / 10);
-    IntPtr scr = GetDC(IntPtr.Zero); IntPtr mem = CreateCompatibleDC(scr);
-    IntPtr bmp = CreateCompatibleBitmap(scr, sw, sh); IntPtr old = SelectObject(mem, bmp);
-    SetStretchBltMode(mem, 4);
-    StretchBlt(mem, 0, 0, sw, sh, scr, cx, cy, cw, ch, 0x00CC0020);
-    SelectObject(mem, old); DeleteDC(mem); ReleaseDC(IntPtr.Zero, scr);
-    try {
-      BitmapSource bs = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-      bs.Freeze();
-      ImageBrush ib = new ImageBrush(bs); ib.Stretch = Stretch.Fill; ib.Freeze();
-      img.Background = ib;
-    } finally { DeleteObject(bmp); }
+    double px = win.Left + o.X, py = win.Top + o.Y;
+    int cx = (int)(px * d), cy = (int)(py * d);
+    int cw = (int)(w * d), chh = (int)(h * d);
+    if (cw < 8 || chh < 8) return;
+    double sc = Frost ? 1.0 / 6 : (below ? 1.0 / 4 : 1.0 / 3);
+    int sw = Math.Max(6, (int)(cw * sc)), sh = Math.Max(4, (int)(chh * sc));
+    if (src == null || src.Length != sw * sh * 4) { src = new byte[sw * sh * 4]; dst = new byte[sw * sh * 4]; tmp = new byte[sw * sh * 4]; }
+    if (!below) {
+      if (!Grab(cx, cy, cw, chh, sw, sh, src)) return;
+    } else {
+      // Mode stream : Nyx est visible aux captures, il ne peut pas voir derrière lui.
+      // On regarde donc juste à gauche et à droite de la capsule (au-delà de son ombre), ligne par ligne,
+      // et on fond ces deux couleurs d'un bord à l'autre : ce qui est caché ressemble presque toujours à ce qui est à côté.
+      double m = 34, gap = 22;
+      int x0 = (int)((px - m) * d), x1 = (int)((px + w + m) * d);
+      int aw = Math.Max(8, (int)((x1 - x0) * sc));
+      if (side == null || side.Length != aw * sh * 4) side = new byte[aw * sh * 4];
+      if (!Grab(x0, cy, x1 - x0, chh, aw, sh, side)) return;
+      int lb = Math.Max(1, (int)((m - gap) * d * sc));
+      int vx = GetSystemMetrics(76), vw = GetSystemMetrics(78);
+      bool lOk = x0 >= vx, rOk = x1 <= vx + vw;
+      if (!lOk && !rOk) { lOk = true; rOk = true; }
+      for (int y = 0; y < sh; y++) {
+        double[] L = new double[3], R = new double[3];
+        for (int c = 0; c < 3; c++) {
+          double sl = 0, sr = 0;
+          for (int x = 0; x < lb; x++) { sl += side[(y * aw + x) * 4 + c]; sr += side[(y * aw + aw - 1 - x) * 4 + c]; }
+          L[c] = sl / lb; R[c] = sr / lb;
+        }
+        if (!lOk) L = R; if (!rOk) R = L;
+        for (int x = 0; x < sw; x++) {
+          double t = (x + 0.5) / sw; t = t * t * (3 - 2 * t);   // fondu doux
+          int i = (y * sw + x) * 4;
+          for (int c = 0; c < 3; c++) src[i + c] = (byte)(L[c] * (1 - t) + R[c] * t);
+          src[i + 3] = 255;
+        }
+      }
+    }
+    bw = sw; bh = sh;
+    Process(d * sc);
+    if (wb == null || wb.PixelWidth != sw || wb.PixelHeight != sh) {
+      wb = new WriteableBitmap(sw, sh, 96, 96, PixelFormats.Bgra32, null);
+      ImageBrush ib = new ImageBrush(wb); ib.Stretch = Stretch.Fill; img.Background = ib;
+    }
+    wb.WritePixels(new Int32Rect(0, 0, sw, sh), dst, sw * 4, 0);
+  }
+  void Process(double k) {
+    W = bw; H = bh;
+    rr = Math.Min(pill.CornerRadius.BottomLeft * k, Math.Min(W, H) / 2);
+    boxTop = flt ? 0 : -rr; boxH = flt ? H : H + rr;
+    // 1) lentille sur les bords : l'image est prise un peu plus vers l'intérieur, et les couleurs se séparent légèrement
+    bool soft = Frost || below;
+    double bevel = soft ? 0 : Math.Min(H * 0.3, 12 * k);
+    double strength = bevel * 0.9 * Refract;
+    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) {
+      double fx = x + 0.5, fy = y + 0.5, sx = fx, sy = fy, gx = 0, gy = 0, ca = 0;
+      if (bevel > 0) {
+        double e = EdgeDist(fx, fy);
+        if (e < bevel) {
+          double t = 1 - Math.Max(0, e) / bevel; t = t * t;
+          gx = EdgeDist(fx + 1, fy) - EdgeDist(fx - 1, fy); gy = EdgeDist(fx, fy + 1) - EdgeDist(fx, fy - 1);
+          double gl = Math.Sqrt(gx * gx + gy * gy); if (gl > 1e-6) { gx /= gl; gy /= gl; }
+          double off = t * strength; sx = fx + gx * off; sy = fy + gy * off; ca = t * 0.35;
+        }
+      }
+      int i = (y * bw + x) * 4;
+      tmp[i] = (byte)Sample(sx - gx * ca - 0.5, sy - gy * ca - 0.5, 0);
+      tmp[i + 1] = (byte)Sample(sx - 0.5, sy - 0.5, 1);
+      tmp[i + 2] = (byte)Sample(sx + gx * ca - 0.5, sy + gy * ca - 0.5, 2);
+      tmp[i + 3] = 255;
+    }
+    // 2) flou doux (plus fort pour le verre dépoli) ; le résultat reste dans tmp
+    Blur(tmp, dst, soft ? 2 : 1);
+    if (soft) Blur(tmp, dst, 2);
+    // 3) couleurs plus vives (comme le verre d'Apple) + luminosité moyenne pour adapter la teinte
+    double sat = soft ? 1.0 : 1.25, lum = 0;
+    for (int i = 0; i < bw * bh * 4; i += 4) {
+      int px2 = (i / 4) % bw, py2 = (i / 4) / bw;
+      double ed = EdgeDist(px2 + 0.5, py2 + 0.5);
+      byte al = (byte)(255 * Math.Max(0, Math.Min(1, ed + 0.5)));   // hors de la capsule : transparent (plus de rectangle)
+      double b = tmp[i], g = tmp[i + 1], r = tmp[i + 2];
+      double l = 0.299 * r + 0.587 * g + 0.114 * b; lum += l;
+      dst[i] = (byte)Math.Max(0, Math.Min(255, l + (b - l) * sat));
+      dst[i + 1] = (byte)Math.Max(0, Math.Min(255, l + (g - l) * sat));
+      dst[i + 2] = (byte)Math.Max(0, Math.Min(255, l + (r - l) * sat));
+      dst[i + 3] = al;
+    }
+    Luma = Luma * 0.6 + (lum / (bw * bh) / 255.0) * 0.4;
   }
 }
 
+// ---- Mode clair des fenêtres : traduit les couleurs sombres posées par le code en couleurs claires
+public static class NyxFlip {
+  public static void Attach(Window w) {
+    Apply(w);
+    DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Background); t.Interval = TimeSpan.FromMilliseconds(250);
+    t.Tick += delegate { try { if (w.IsVisible) Apply(w); } catch { } };
+    t.Start();
+    w.Closed += delegate { t.Stop(); };
+  }
+  public static void Apply(DependencyObject root) { Walk(root, 0); }
+  static void Walk(DependencyObject d, int depth) {
+    if (d == null || depth > 120) return;
+    FrameworkElement fe = d as FrameworkElement;
+    if (fe != null) {
+      if ((fe.Tag as string) == "noflip" || fe.Name == "PvRow") return;
+      if (d is Canvas) return;   // dessins (aperçus, jeux) : on n'y touche pas
+    }
+    Fix(d);
+    int n = 0;
+    if (d is Visual) { try { n = VisualTreeHelper.GetChildrenCount(d); } catch { n = 0; } }
+    for (int i = 0; i < n; i++) Walk(VisualTreeHelper.GetChild(d, i), depth + 1);
+    if (n == 0) { foreach (object o in LogicalTreeHelper.GetChildren(d)) { DependencyObject c = o as DependencyObject; if (c != null) Walk(c, depth + 1); } }
+  }
+  static void Fix(DependencyObject d) {
+    Border bd = d as Border;
+    if (bd != null) {
+      // petites pastilles de couleur vides (nuancier) : leur couleur est la valeur choisie, on la garde
+      bool swatch = bd.Child == null && !double.IsNaN(bd.Width) && bd.Width <= 24;
+      if (!swatch) Prop(d, Border.BackgroundProperty, false);
+      Prop(d, Border.BorderBrushProperty, false);
+    } else if (d is Panel) Prop(d, Panel.BackgroundProperty, false);
+    if (d is Control) { Prop(d, Control.BackgroundProperty, false); Prop(d, Control.BorderBrushProperty, false); Prop(d, Control.ForegroundProperty, true); }
+    if (d is TextBlock) { Prop(d, TextBlock.ForegroundProperty, true); Prop(d, TextBlock.BackgroundProperty, false); }
+    if (d is System.Windows.Controls.Primitives.TextBoxBase) Prop(d, System.Windows.Controls.Primitives.TextBoxBase.CaretBrushProperty, true);
+    if (d is System.Windows.Shapes.Shape) { Prop(d, System.Windows.Shapes.Shape.FillProperty, false); Prop(d, System.Windows.Shapes.Shape.StrokeProperty, true); }
+  }
+  static void Prop(DependencyObject d, DependencyProperty dp, bool fg) {
+    // seulement les couleurs posées directement (pas celles des modèles, pour garder les effets de survol)
+    if (DependencyPropertyHelper.GetValueSource(d, dp).BaseValueSource != BaseValueSource.Local) return;
+    Brush b = d.ReadLocalValue(dp) as Brush; if (b == null) return;
+    Brush nb = Map(b, fg); if (nb != null) d.SetValue(dp, nb);
+  }
+  static Brush Map(Brush b, bool fg) {
+    SolidColorBrush sb = b as SolidColorBrush;
+    if (sb != null) {
+      Color c = sb.Color; double a = c.A / 255.0 * sb.Opacity;
+      Color m; if (!MapColor(c, a, fg, out m)) return null;
+      SolidColorBrush r = new SolidColorBrush(m); r.Freeze(); return r;
+    }
+    GradientBrush gb = b as GradientBrush;
+    if (gb != null) {
+      GradientBrush cl = gb.Clone(); bool any = false;
+      foreach (GradientStop st in cl.GradientStops) { Color m; if (MapColor(st.Color, st.Color.A / 255.0, fg, out m)) { st.Color = m; any = true; } }
+      if (!any) return null; cl.Freeze(); return cl;
+    }
+    return null;
+  }
+  static bool MapColor(Color c, double a, bool fg, out Color m) {
+    m = c;
+    double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+    if (fg) {
+      if (lum <= 0.6) return false;
+      m = lum > 0.85 ? Color.FromArgb(c.A, 28, 28, 33) : Color.FromArgb(c.A, 92, 93, 102);
+      return true;
+    }
+    if (lum > 0.8 && a <= 0.5) { m = Color.FromArgb((byte)Math.Max(8, a * 255 * 0.8), 0, 0, 0); return true; }   // voile blanc -> voile sombre
+    if (lum < 0.32 && a > 0.5) {   // fond sombre -> fond clair
+      m = Color.FromArgb((byte)(a * 255), (byte)(250 - c.R * 0.35), (byte)(250 - c.G * 0.35), (byte)(250 - c.B * 0.35));
+      return true;
+    }
+    return false;
+  }
+}
 // ---- Danse : lit le niveau sonore de Windows (indicateur de volume) et fait rebondir Nyx sur les temps forts ----
 [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class NyxMMDeviceEnumerator { }
 [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -463,14 +769,16 @@ public class NyxBrain {
 
 # ------------------------- Thème -------------------------
 $T = [ordered]@{
+    WinTheme = 'dark'
     Name = 'Nyx'; Background = '#000000'; BackgroundOpacity = '0.3'; Glass = '2'; Float = '1'; StreamVisible = '1'; GlassTint = '#3A3A42'
     Eyes = '#FFFFFF'; Pupil = '#0E0E12'; EyeStyle = 'simple'; Accent = '#1ED760'
     Text = '#FFFFFF'; SubText = '#B9B9C3'; Border = '#00FFFFFF'; BorderWidth = '0'; InputBackground = '#1E1E24'
     Font = 'Segoe UI'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; EyeRoundness = '1'
     WidthIdle = '84'; WidthWide = '150'; Height = '30'; OpenWidth = '380'; OpenHeight = '112'
     PeekSeconds = '3'; Shadow = '1'; Hotkey = 'Ctrl+Alt+N'; ChatEnabled = '1'; ChatModel = 'llama3.2:3b'; OllamaAuto = '1'; OllamaIdle = '5'; Avatar = 'eyes'; Typewriter = '1'; PostItColor = 'jaune'; Seasonal = '1'; ClipHistory = '1'; SunStyle = 'miroir'; GameMode = '1'; LockPos = '0'; MusicLaunch = '0'; MusicApp = 'spotify'; ClickThrough = '1'
-    Look = 'classic'; PillShape = 'pill'; Outline = 'none'; EqStyle = 'bars'; ArtStyle = 'square'; RestFace = 'neutral'; Blink = 'normal'; Scale = '1'; AlertSound = 'exclamation'; IdleShow = 'eyes'; EnterAnim = 'bounce'; CatStyle = 'noir'; CatEars = '1'; Mouth = 'none'; CatColor = '#18181C'; CatMark = '#C9731F'; BarEyes = 'peek'; BarClock = '0'; BarCat = 'auto'; UpdateCheck = '1'
+    Look = 'classic'; PillShape = 'pill'; Outline = 'none'; EqStyle = 'bars'; ArtStyle = 'square'; RestFace = 'neutral'; Blink = 'normal'; Scale = '1'; AlertSound = 'exclamation'; IdleShow = 'eyes'; EnterAnim = 'bounce'; CatStyle = 'noir'; CatEars = '1'; Mouth = 'none'; CatColor = '#18181C'; CatMark = '#C9731F'; BarEyes = 'peek'; BarClock = '0'; BarCat = 'auto'; UpdateCheck = '1'; FxOnline = '1'
 }
+$ThemeDefaults = @{}; foreach ($tk in @($T.Keys)) { $ThemeDefaults[$tk] = $T[$tk] }   # pour « double-clic = valeur par défaut »
 $themeFile = Join-Path $dataDir 'theme.txt'
 if (Test-Path $themeFile) {
     foreach ($line in Get-Content $themeFile -Encoding UTF8) {
@@ -485,6 +793,291 @@ $UiScale = 1.0; try { $UiScale = [math]::Max(0.6, [math]::Min(1.6, [double]::Par
 function N($k) { $nv = [double]::Parse(($T[$k] -replace ',', '.'), $inv); if ($UiScale -ne 1 -and $ScaleKeys -contains $k) { $nv *= $UiScale }; $nv }
 function Col($hex) { [System.Windows.Media.ColorConverter]::ConvertFromString($hex) }
 function Br($hex, $op = 1) { $b = New-Object System.Windows.Media.SolidColorBrush (Col $hex); $b.Opacity = $op; $b.Freeze(); $b }
+
+# ---- Listes déroulantes sombres et arrondies (Personnaliser, convertisseur…)
+$ComboXaml = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ComboBox">
+  <Setter Property="Foreground" Value="#EEEEF2"/>
+  <Setter Property="FontSize" Value="13"/>
+  <Setter Property="MinHeight" Value="30"/>
+  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="ItemContainerStyle">
+    <Setter.Value>
+      <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="#E4E4EA"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ComboBoxItem">
+              <Border x:Name="Bd" CornerRadius="6" Padding="10,6,10,6" Margin="0,1,0,1" Background="Transparent">
+                <ContentPresenter/>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bd" Property="Background" Value="#1FFFFFFF"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="#55ACC0"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+    </Setter.Value>
+  </Setter>
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton Focusable="False" ClickMode="Press" Cursor="Hand"
+              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template>
+              <ControlTemplate TargetType="ToggleButton">
+                <Border x:Name="Bd" CornerRadius="8" Background="#17FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1">
+                  <Path x:Name="Arr" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,12,0" Data="M0,0 L4.5,4.5 L9,0"
+                        Stroke="#A8FFFFFF" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </Border>
+                <ControlTemplate.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="#24FFFFFF"/></Trigger>
+                  <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#ACC"/><Setter TargetName="Arr" Property="Stroke" Value="#ACC"/></Trigger>
+                </ControlTemplate.Triggers>
+              </ControlTemplate>
+            </ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter IsHitTestVisible="False" Margin="12,0,32,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+              Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+          <Popup IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}" Placement="Bottom" VerticalOffset="4"
+                 AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+            <Border Margin="0,0,12,14" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                    MaxHeight="{TemplateBinding MaxDropDownHeight}" Background="#FA1E1F26" BorderBrush="#30FFFFFF" BorderThickness="1" CornerRadius="10" Padding="4">
+              <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.5" Direction="270"/></Border.Effect>
+              <Border.Resources>
+                <Style TargetType="ScrollBar">
+                  <Setter Property="Width" Value="6"/>
+                  <Setter Property="MinWidth" Value="6"/>
+                  <Setter Property="Template">
+                    <Setter.Value>
+                      <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                          <Track.Thumb>
+                            <Thumb>
+                              <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb"><Border CornerRadius="3" Background="#50FFFFFF" Margin="0,2,0,2"/></ControlTemplate>
+                              </Thumb.Template>
+                            </Thumb>
+                          </Track.Thumb>
+                        </Track>
+                      </ControlTemplate>
+                    </Setter.Value>
+                  </Setter>
+                </Style>
+              </Border.Resources>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+              </ScrollViewer>
+            </Border>
+          </Popup>
+        </Grid>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>
+'@
+# ---- Curseurs (réglettes) : piste épaisse colorée, gros bouton rond, clic = on y va directement
+$SliderXaml = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Slider">
+  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="Slider">
+        <Grid Height="24" Background="Transparent">
+          <Border Height="6" CornerRadius="3" Background="#22FFFFFF" VerticalAlignment="Center"/>
+          <Track x:Name="PART_Track">
+            <Track.DecreaseRepeatButton>
+              <RepeatButton Focusable="False" IsTabStop="False">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"><Border Height="6" CornerRadius="3" Background="#ACC" VerticalAlignment="Center"/></Border>
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton>
+              <RepeatButton Focusable="False" IsTabStop="False">
+                <RepeatButton.Template>
+                  <ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.IncreaseRepeatButton>
+            <Track.Thumb>
+              <Thumb Focusable="False">
+                <Thumb.Template>
+                  <ControlTemplate TargetType="Thumb">
+                    <Grid Width="22" Height="22" Background="Transparent">
+                      <Ellipse x:Name="Halo" Width="22" Height="22" Fill="#ACC" Opacity="0"/>
+                      <Ellipse x:Name="Knob" Width="15" Height="15" Fill="#FFFFFF">
+                        <Ellipse.Effect><DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.45" Direction="270"/></Ellipse.Effect>
+                      </Ellipse>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Halo" Property="Opacity" Value="0.3"/><Setter TargetName="Knob" Property="Width" Value="17"/><Setter TargetName="Knob" Property="Height" Value="17"/></Trigger>
+                      <Trigger Property="IsDragging" Value="True"><Setter TargetName="Halo" Property="Opacity" Value="0.45"/><Setter TargetName="Knob" Property="Width" Value="17"/><Setter TargetName="Knob" Property="Height" Value="17"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>
+'@
+function Get-SliderStyle {
+    $ac = Col $T.Accent; $hx = '{0:X2}{1:X2}{2:X2}' -f $ac.R, $ac.G, $ac.B
+    Ui-Style 'slider' $SliderXaml.Replace('"#ACC"', "`"#$hx`"")
+}
+# ---- Barres de défilement fines et sombres (elles s'élargissent au survol)
+$ScrollXaml = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">
+  <Setter Property="Width" Value="12"/>
+  <Setter Property="MinWidth" Value="12"/>
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="ScrollBar">
+        <Grid Background="Transparent">
+          <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+            <Track.DecreaseRepeatButton>
+              <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+                <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+              </RepeatButton>
+            </Track.DecreaseRepeatButton>
+            <Track.IncreaseRepeatButton>
+              <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+                <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+              </RepeatButton>
+            </Track.IncreaseRepeatButton>
+            <Track.Thumb>
+              <Thumb Focusable="False">
+                <Thumb.Template>
+                  <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="T" Width="5" CornerRadius="3" Margin="0,3,0,3" Background="#40FFFFFF" HorizontalAlignment="Center"/>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="Width" Value="8"/><Setter TargetName="T" Property="Background" Value="#70FFFFFF"/></Trigger>
+                      <Trigger Property="IsDragging" Value="True"><Setter TargetName="T" Property="Width" Value="8"/><Setter TargetName="T" Property="Background" Value="#90FFFFFF"/></Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+  <Style.Triggers>
+    <Trigger Property="Orientation" Value="Horizontal">
+      <Setter Property="Width" Value="Auto"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Height" Value="12"/>
+      <Setter Property="MinHeight" Value="12"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" Orientation="Horizontal">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageLeftCommand" Focusable="False">
+                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageRightCommand" Focusable="False">
+                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template>
+                  </RepeatButton>
+                </Track.IncreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb"><Border Height="5" CornerRadius="3" Margin="3,0,3,0" Background="#50FFFFFF" VerticalAlignment="Center"/></ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Trigger>
+  </Style.Triggers>
+</Style>
+'@
+# ---- Boutons arrondis (la couleur de fond de chaque bouton est gardée ; survol = léger éclaircissement)
+$ButtonXaml = @'
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Button">
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Template">
+    <Setter.Value>
+      <ControlTemplate TargetType="Button">
+        <Grid>
+          <Border CornerRadius="9" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
+          <Border x:Name="Hv" CornerRadius="9" Background="#FFFFFF" Opacity="0"/>
+          <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hv" Property="Opacity" Value="0.09"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hv" Property="Opacity" Value="0.18"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </Setter.Value>
+  </Setter>
+</Style>
+'@
+$script:uiAutoAt = [datetime]::MinValue; $script:uiAutoVal = $false
+function Ui-IsLight {
+    # Fenêtres et menus : sombre, clair, ou comme Windows (mode des applications ; relu au plus toutes les 10 s)
+    $wm = [string]$T.WinTheme
+    if ($wm -eq 'light') { return $true }
+    if ($wm -eq 'auto') {
+        if (((Get-Date) - $script:uiAutoAt).TotalSeconds -lt 10) { return $script:uiAutoVal }
+        $script:uiAutoAt = Get-Date
+        try { $script:uiAutoVal = ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name AppsUseLightTheme -ErrorAction Stop).AppsUseLightTheme -eq 1) } catch { $script:uiAutoVal = $false }
+        return $script:uiAutoVal
+    }
+    $false
+}
+function Ui-Xaml([string]$x) {
+    # version claire d'un style : voiles blancs -> voiles sombres, textes clairs -> foncés, fond de liste clair
+    if (-not (Ui-IsLight)) { return $x }
+    ($x -replace '#([0-9A-Fa-f]{2})FFFFFF"', '#${1}000000"').Replace('#EEEEF2', '#1C1C21').Replace('#E4E4EA', '#2A2A30').Replace('#FA1E1F26', '#FCFAFAFC').Replace('Background="#FFFFFF" Opacity="0"', 'Background="#000000" Opacity="0"').Replace('Property="Foreground" Value="#FFFFFF"', 'Property="Foreground" Value="#111114"')
+}
+$script:uiStyles = @{}
+function Ui-Style([string]$name, [string]$x) {
+    # styles mis en cache par mode (sombre / clair)
+    $ck = $name + $(if (Ui-IsLight) { ':l' } else { ':d' })
+    if (-not $script:uiStyles.ContainsKey($ck)) {
+        try { $script:uiStyles[$ck] = [Windows.Markup.XamlReader]::Parse((Ui-Xaml $x)) } catch { Log "Style $name : $_"; $script:uiStyles[$ck] = $null }
+    }
+    $script:uiStyles[$ck]
+}
+function Add-DarkStyles($w) {
+    # barres de défilement et boutons modernes pour toute la fenêtre
+    try {
+        $st1 = Ui-Style 'scroll' $ScrollXaml; if ($st1) { $w.Resources[[System.Windows.Controls.Primitives.ScrollBar]] = $st1 }
+        $st2 = Ui-Style 'button' $ButtonXaml; if ($st2) { $w.Resources[[System.Windows.Controls.Button]] = $st2 }
+    } catch { Log "Styles : $_" }
+    # mode clair : les couleurs de la fenêtre sont traduites (sauf les jeux, dessinés pour un fond sombre)
+    if ((Ui-IsLight) -and $w.Title -ne 'Jeux de Nyx') { try { [NyxFlip]::Attach($w) } catch { Log "Mode clair : $_" } }
+}
+function Set-DarkChrome($w) {
+    # barre de titre sombre (assortie à la fenêtre) + icône de Nyx au lieu de celle de PowerShell
+    try { if (-not $script:nyxIconSrc) { $script:nyxIconSrc = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon($tray.Icon.Handle, [System.Windows.Int32Rect]::Empty, [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions()) }; $w.Icon = $script:nyxIconSrc } catch { }
+    $w.Add_SourceInitialized({ param($s2, $e2) try { $hw = (New-Object System.Windows.Interop.WindowInteropHelper $s2).Handle; if (Ui-IsLight) { [NyxChrome]::Light($hw) } else { [NyxChrome]::Dark($hw, 0x001B1717, 0x00F2EDED) } } catch { } })
+}
+function Get-ComboStyle {
+    $ac = Col $T.Accent; $hx = '{0:X2}{1:X2}{2:X2}' -f $ac.R, $ac.G, $ac.B
+    Ui-Style 'combo' $ComboXaml.Replace('#55ACC0', "#55$hx").Replace('"#ACC"', "`"#$hx`"")
+}
 
 $OW = N 'OpenWidth'; $OH = N 'OpenHeight'; $CH = N 'Height'
 $WinW = $OW + 60; $WinH = $OH + 40 + 300
@@ -565,8 +1158,13 @@ function Grad($c1, $c2) {
 }
 $bgOp = N 'BackgroundOpacity'
 $glassMode = N 'Glass'
+$useCapture = $glassMode -eq 2 -or $glassMode -eq 3   # Liquid Glass ou verre dépoli : on voit le fond (capturé) à travers
+$frostMode = $glassMode -eq 3
 $float = (N 'Float') -gt 0
-$streamVisible = (N 'StreamVisible') -gt 0
+# Stream / captures : 1 = toujours visible, 0 = toujours caché, 2 = auto (caché, sauf quand un logiciel de stream tourne)
+$streamMode = [int](N 'StreamVisible')
+function Stream-AppRunning { [bool](Get-Process -Name 'obs64', 'obs32', 'obs', 'Streamlabs OBS', 'Streamlabs Desktop', 'XSplit.Core', 'TwitchStudio', 'PRISMLiveStudio', 'Meld' -ErrorAction SilentlyContinue) }
+$streamVisible = if ($streamMode -eq 2) { Stream-AppRunning } else { $streamMode -gt 0 }
 $preSeason = $false
 if ($T.Seasonal -ne '0') { $md0 = (Get-Date).Month * 100 + (Get-Date).Day; $preSeason = ($md0 -ge 1201 -or $md0 -le 228 -or ($md0 -ge 1024 -and $md0 -le 1101)) }
 if ($preSeason) { $float = $true }
@@ -580,17 +1178,27 @@ function GradStops($sx, $sy, $ex, $ey, $stops) {
     foreach ($st in $stops) { $g.GradientStops.Add((New-Object System.Windows.Media.GradientStop((ColA $st[0] $st[1]), $st[2]))) }
     $g.Freeze(); $g
 }
-if ($glassMode -ge 2) {
-    # Liquid Glass : arrière-plan capturé, flouté et grossi (lentille) + teinte + reflets
+if ($useCapture) {
+    # Liquid Glass : arrière-plan capturé, déformé sur les bords (lentille), flouté, couleurs vives + teinte + reflets
+    # Verre dépoli : même chose sans lentille, avec un flou plus fort
     $U.Pill.Background = Br '#000000' 0.004
     $U.Pill.BorderThickness = New-Object System.Windows.Thickness(0)
     foreach ($n in 'GlassImg', 'GlassTint', 'GlassSheen', 'GlassRim') { $U[$n].Visibility = 'Visible' }
     [System.Windows.Media.RenderOptions]::SetBitmapScalingMode($U.GlassImg, 'Linear')
     $U.GlassImg.Background = Br $T.Background 0.6
-    $U.GlassTint.Background = Br $T.Background $bgOp
-    $U.GlassSheen.Background = GradStops 0 0 0 1 @(@('#FFFFFF', 0.30, 0), @('#FFFFFF', 0.07, 0.38), @('#FFFFFF', 0, 0.55), @('#FFFFFF', 0.06, 1))
-    $U.GlassRim.BorderThickness = New-Object System.Windows.Thickness(1.2)
-    $U.GlassRim.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.75, 0), @('#FFFFFF', 0.12, 0.35), @('#FFFFFF', 0.08, 0.65), @('#FFFFFF', 0.45, 1))
+    # teinte de base : le Liquid Glass est plus transparent que le réglage « opacité » (qui sert aux autres matières)
+    $script:tintBase = $(if ($frostMode) { [math]::Max($bgOp, 0.35) } else { $bgOp * 0.55 })
+    $script:tintOp = $script:tintBase
+    $U.GlassTint.Background = Br $T.Background $script:tintOp
+    $U.GlassSheen.Background = $(if ($frostMode) { GradStops 0 0 0 1 @(@('#FFFFFF', 0.14, 0), @('#FFFFFF', 0.03, 0.45), @('#FFFFFF', 0, 1)) }
+        else { GradStops 0 0 0 1 @(@('#FFFFFF', 0.30, 0), @('#FFFFFF', 0.07, 0.38), @('#FFFFFF', 0, 0.55), @('#FFFFFF', 0.06, 1)) })
+    $U.GlassRim.BorderThickness = New-Object System.Windows.Thickness($(if ($frostMode) { 1 } else { 1.3 }))
+    # liseré lumineux dont le reflet se tourne vers la souris (brosse non figée pour pouvoir la faire tourner)
+    $script:rimBr = New-Object System.Windows.Media.LinearGradientBrush
+    $rimStops = if ($frostMode) { @(@(0.35, 0), @(0.10, 0.5), @(0.22, 1)) } else { @(@(0.85, 0), @(0.14, 0.3), @(0.06, 0.6), @(0.40, 1)) }
+    foreach ($rs in $rimStops) { $script:rimBr.GradientStops.Add((New-Object System.Windows.Media.GradientStop((ColA '#FFFFFF' $rs[0]), $rs[1]))) }
+    $script:rimBr.StartPoint = New-Object System.Windows.Point(0, 0); $script:rimBr.EndPoint = New-Object System.Windows.Point(1, 1)
+    $U.GlassRim.BorderBrush = $script:rimBr
 } elseif ($glassMode -ge 1) {
     # Effet verre : fond sombre translucide, léger reflet, liseré clair
     $U.Pill.Background = Grad (ColA $T.GlassTint ($bgOp * 0.9)) (ColA $T.Background ($bgOp + 0.08))
@@ -940,7 +1548,7 @@ switch ($Avatar) {
             $script:whiskerRot += , $wr
         }
         # Oreilles posées sur la capsule (style A)
-        $earBr = if ($catCol.Ear) { Br $catCol.Ear } elseif ($glassMode -ge 2) { Br $T.Background ([math]::Min(1, $bgOp + 0.5)) } else { $U.Pill.Background }
+        $earBr = if ($catCol.Ear) { Br $catCol.Ear } elseif ($useCapture) { Br $T.Background ([math]::Min(1, $bgOp + 0.5)) } else { $U.Pill.Background }
         $earShape = switch ($CatStyle) { 'kawaii' { @('M0,14 Q0,1 8,1.5 Q16,1 16,14 Z', 'M3.5,13 Q3.5,5 8,5 Q12.5,5 12.5,13 Z') } 'endormi' { @('M0,14 Q3,5 12,6 Q16,7 15.5,10.5 Q9,9.5 3,14 Z', '') } default { @('M0,14 Q-1,-2 9,1 Q14,4 16,14 Z', 'M3.5,13 Q3,3.5 9,4.8 Q12,7 13,13 Z') } }
         foreach ($sd in -1, 1) {
             if ($T.CatEars -eq '0' -or -not $float) { break }   # sans oreilles, ou capsule collée en haut
@@ -1276,6 +1884,7 @@ function Handle-Say([string]$raw) {
     $raw = $raw.Trim(); if (-not $raw) { return }
     if ($raw -match '^(ouvre |lance )?(la )?(calculatrice|calculette)\s*$') { Show-Calc; return }
     if ($raw -match '^(ouvre |affiche )?(le |mon )?(calendrier|agenda|planning)\s*$') { Show-Calendar; return }
+    if ($raw -match '^(ouvre |lance )?(le )?(convertisseur|conversions?|convertir|convertis)\s*$') { Show-Convert; return }
     if ($raw -match '^calc(ul(e)?)?\s*$') { Show-Calc; return }
     if (Try-Calc $raw) { return }   # un calcul n'est jamais pris pour un minuteur
     Log "> $raw"
@@ -2029,31 +2638,305 @@ function Calc-RenderHist {
     }
 }
 
+$ConvCats = [ordered]@{ L = 'Longueur'; M = 'Masse'; V = 'Volume'; A = 'Surface'; T = 'Température'; S = 'Vitesse'; Ti = 'Durée'; D = 'Données'; DS = 'Débit internet'
+    E = 'Énergie'; P = 'Pression'; W = 'Puissance'; Ang = 'Angle'; F = 'Consommation'; C = 'Monnaie' }
+# catégorie, facteur vers l'unité de base, symbole, nom, autres façons de l'écrire
 $UnitDefs = @(
-    @('L', 1000, 'km', 'kilometre', 'kilomètre', 'kilometres', 'kilomètres'), @('L', 1, 'm', 'metre', 'mètre', 'metres', 'mètres'), @('L', 0.01, 'cm', 'centimetre', 'centimètre', 'centimètres'), @('L', 0.001, 'mm', 'millimètre', 'millimètres'),
-    @('L', 1609.344, 'mile', 'miles', 'mi'), @('L', 0.9144, 'yard', 'yards', 'yd'), @('L', 0.3048, 'pied', 'pieds', 'ft', 'feet', 'foot'), @('L', 0.0254, 'pouce', 'pouces', 'inch', 'inches', 'po'),
-    @('M', 1000, 'kg', 'kilo', 'kilos', 'kilogramme', 'kilogrammes'), @('M', 1, 'g', 'gramme', 'grammes'), @('M', 0.001, 'mg', 'milligramme', 'milligrammes'), @('M', 1000000, 'tonne', 'tonnes'),
-    @('M', 453.592, 'lb', 'lbs', 'livre', 'livres', 'pound', 'pounds'), @('M', 28.3495, 'oz', 'once', 'onces', 'ounce', 'ounces'),
-    @('V', 1000, 'l', 'litre', 'litres'), @('V', 1, 'ml', 'millilitre', 'millilitres'), @('V', 10, 'cl', 'centilitre', 'centilitres'), @('V', 100, 'dl', 'décilitre', 'décilitres'),
-    @('V', 240, 'tasse', 'tasses', 'cup', 'cups'), @('V', 15, 'cuillère à soupe', 'cuillères à soupe', 'cas', 'c. à soupe', 'tbsp'), @('V', 5, 'cuillère à café', 'cuillères à café', 'cac', 'c. à café', 'tsp'),
-    @('V', 3785.41, 'gallon', 'gallons'), @('V', 29.5735, 'fl oz'), @('V', 473.176, 'pinte', 'pintes', 'pint', 'pints'),
-    @('S', 1, 'km/h', 'kmh', 'km h'), @('S', 1.609344, 'mph'), @('S', 3.6, 'm/s'), @('S', 1.852, 'noeud', 'noeuds', 'nœud', 'nœuds', 'knot', 'knots'),
-    @('T', 0, '°c', 'c', 'celsius', 'degré', 'degrés', 'degres'), @('T', 1, '°f', 'f', 'fahrenheit'), @('T', 2, 'k', 'kelvin', 'kelvins')
+    @('L', 1000, 'km', 'kilomètre', 'kilometre', 'kilomètres', 'kilometres', 'kms'), @('L', 1, 'm', 'mètre', 'metre', 'mètres', 'metres'), @('L', 0.1, 'dm', 'décimètre', 'décimètres'),
+    @('L', 0.01, 'cm', 'centimètre', 'centimetre', 'centimètres', 'centimetres'), @('L', 0.001, 'mm', 'millimètre', 'millimetre', 'millimètres', 'millimetres'),
+    @('L', 1e-6, 'µm', 'micromètre', 'um', 'micron', 'microns', 'micromètres'), @('L', 1e-9, 'nm', 'nanomètre', 'nanomètres'),
+    @('L', 1609.344, 'mi', 'mile', 'miles'), @('L', 0.9144, 'yd', 'yard', 'yards'), @('L', 0.3048, 'ft', 'pied', 'pieds', 'feet', 'foot', "'"),
+    @('L', 0.0254, 'in', 'pouce', 'pouces', 'inch', 'inches', 'po', '"'), @('L', 1852, 'mille marin', 'milles marins', 'nmi', 'mille nautique', 'milles nautiques'),
+    @('L', 9.4607304725808e15, 'al', 'année-lumière', 'années-lumière', 'annee lumiere', 'années lumière'), @('L', 1.495978707e11, 'ua', 'unité astronomique', 'unités astronomiques'),
+    @('M', 1e6, 't', 'tonne', 'tonnes'), @('M', 1000, 'kg', 'kilogramme', 'kilo', 'kilos', 'kilogrammes'), @('M', 1, 'g', 'gramme', 'grammes', 'gr'), @('M', 0.001, 'mg', 'milligramme', 'milligrammes'),
+    @('M', 1e-6, 'µg', 'microgramme', 'microgrammes', 'ug'), @('M', 453.59237, 'lb', 'livre', 'livres', 'pound', 'pounds', 'lbs'), @('M', 28.349523125, 'oz', 'once', 'onces', 'ounce', 'ounces'),
+    @('M', 6350.29318, 'st', 'stone', 'stones'), @('M', 0.2, 'ct', 'carat', 'carats'), @('M', 100000, 'q', 'quintal', 'quintaux'),
+    @('V', 1e6, 'm³', 'mètre cube', 'm3', 'mètres cubes', 'metre cube'), @('V', 1000, 'l', 'litre', 'litres', 'L'), @('V', 100, 'dl', 'décilitre', 'décilitres'), @('V', 10, 'cl', 'centilitre', 'centilitres'),
+    @('V', 1, 'ml', 'millilitre', 'millilitres', 'cm³', 'cm3', 'cc'), @('V', 3785.411784, 'gal', 'gallon', 'gallons', 'gallon us', 'gallons us'), @('V', 4546.09, 'gal UK', 'gallon impérial', 'gallon uk', 'gallons uk'),
+    @('V', 473.176473, 'pinte', 'pintes', 'pint', 'pints', 'pinte us'), @('V', 568.26125, 'pinte UK', 'pinte uk', 'pint uk', 'pintes uk'), @('V', 946.352946, 'qt', 'quart', 'quarts'),
+    @('V', 29.5735295625, 'fl oz', 'once liquide', 'onces liquides', 'floz'), @('V', 240, 'tasse', 'tasses', 'cup', 'cups'),
+    @('V', 15, 'c. à soupe', 'cuillère à soupe', 'cuillères à soupe', 'cas', 'c à soupe', 'tbsp', 'cs'), @('V', 5, 'c. à café', 'cuillère à café', 'cuillères à café', 'cac', 'c à café', 'tsp'),
+    @('V', 158987.294928, 'baril', 'barils', 'bbl'),
+    @('A', 1e6, 'km²', 'kilomètre carré', 'km2', 'kilomètres carrés'), @('A', 1e4, 'ha', 'hectare', 'hectares'), @('A', 100, 'a', 'are', 'ares'), @('A', 1, 'm²', 'mètre carré', 'm2', 'mètres carrés', 'metre carre'),
+    @('A', 1e-4, 'cm²', 'centimètre carré', 'cm2', 'centimètres carrés'), @('A', 1e-6, 'mm²', 'millimètre carré', 'mm2'), @('A', 2589988.110336, 'mi²', 'mile carré', 'mi2', 'miles carrés'),
+    @('A', 4046.8564224, 'acre', 'acres'), @('A', 0.09290304, 'ft²', 'pied carré', 'ft2', 'pieds carrés', 'sq ft'), @('A', 0.00064516, 'in²', 'pouce carré', 'in2', 'pouces carrés'),
+    @('T', 0, '°C', 'degré Celsius', '°c', 'c', 'celsius', 'degré', 'degrés', 'degre', 'degres'), @('T', 1, '°F', 'degré Fahrenheit', '°f', 'f', 'fahrenheit'), @('T', 2, 'K', 'kelvin', 'k', 'kelvins'),
+    @('S', 1, 'km/h', 'kilomètre par heure', 'kmh', 'km h', 'kph', 'km par heure'), @('S', 3.6, 'm/s', 'mètre par seconde', 'mps', 'm par seconde'), @('S', 1.609344, 'mph', 'mile par heure', 'miles par heure'),
+    @('S', 1.852, 'nœud', 'nœuds', 'noeud', 'noeuds', 'knot', 'knots', 'kt', 'kn'), @('S', 1.09728, 'ft/s', 'pied par seconde', 'fps'), @('S', 1234.8, 'mach'),
+    @('Ti', 0.001, 'ms', 'milliseconde', 'millisecondes'), @('Ti', 1, 's', 'seconde', 'sec', 'secondes'), @('Ti', 60, 'min', 'minute', 'minutes', 'mn'), @('Ti', 3600, 'h', 'heure', 'heures', 'hr', 'hrs'),
+    @('Ti', 86400, 'jour', 'jours', 'j'), @('Ti', 604800, 'semaine', 'semaines', 'sem'), @('Ti', 2629746, 'mois'), @('Ti', 31556952, 'an', 'ans', 'année', 'années', 'annee', 'annees', 'yr'),
+    @('D', 0.125, 'bit', 'bits'), @('D', 125, 'kbit', 'kilobit', 'kilobits', 'kbits', 'Kb'), @('D', 125000, 'Mbit', 'mégabit', 'mbit', 'mbits', 'megabit', 'megabits', 'Mb'),
+    @('D', 1.25e8, 'Gbit', 'gigabit', 'gbit', 'gbits', 'gigabits', 'Gb'), @('D', 1, 'o', 'octet', 'octets', 'byte', 'bytes', 'B'), @('D', 1000, 'Ko', 'kilooctet', 'ko', 'kilooctets', 'KB', 'kB', 'kb'),
+    @('D', 1e6, 'Mo', 'mégaoctet', 'mo', 'mégaoctets', 'megaoctet', 'megaoctets', 'MB', 'mb'), @('D', 1e9, 'Go', 'gigaoctet', 'go', 'gigaoctets', 'GB', 'gb'),
+    @('D', 1e12, 'To', 'téraoctet', 'to', 'téraoctets', 'teraoctet', 'TB', 'tb'), @('D', 1024, 'Kio', 'kibioctet', 'kio', 'KiB'), @('D', 1048576, 'Mio', 'mébioctet', 'mio', 'MiB'),
+    @('D', 1073741824, 'Gio', 'gibioctet', 'gio', 'GiB'), @('D', 1099511627776, 'Tio', 'tébioctet', 'tio', 'TiB'),
+    @('DS', 125000, 'Mbit/s', 'mégabit par seconde', 'mbps', 'mbit/s', 'Mb/s', 'mbits/s'), @('DS', 1.25e8, 'Gbit/s', 'gigabit par seconde', 'gbps', 'gbit/s', 'Gb/s'),
+    @('DS', 125, 'kbit/s', 'kilobit par seconde', 'kbps', 'kb/s'), @('DS', 1000, 'Ko/s', 'kilooctet par seconde', 'ko/s', 'KB/s'), @('DS', 1e6, 'Mo/s', 'mégaoctet par seconde', 'mo/s', 'MB/s', 'mb/s'),
+    @('DS', 1e9, 'Go/s', 'gigaoctet par seconde', 'go/s', 'GB/s'),
+    @('E', 1, 'J', 'joule', 'joules'), @('E', 1000, 'kJ', 'kilojoule', 'kj', 'kilojoules'), @('E', 4.184, 'cal', 'calorie', 'calories'), @('E', 4184, 'kcal', 'kilocalorie', 'kilocalories', 'Cal'),
+    @('E', 3600, 'Wh', 'wattheure', 'wh', 'watt-heure', 'wattheures'), @('E', 3.6e6, 'kWh', 'kilowattheure', 'kwh', 'kilowatt-heure', 'kilowattheures'), @('E', 1055.05585, 'BTU', 'btu'),
+    @('E', 1.602176634e-19, 'eV', 'électronvolt', 'ev', 'électronvolts'),
+    @('P', 1, 'Pa', 'pascal', 'pa', 'pascals'), @('P', 100, 'hPa', 'hectopascal', 'hpa', 'hectopascals', 'mbar', 'millibar', 'millibars'), @('P', 1000, 'kPa', 'kilopascal', 'kpa'),
+    @('P', 1e5, 'bar', 'bars'), @('P', 101325, 'atm', 'atmosphère', 'atmosphères'), @('P', 6894.757293168, 'psi'), @('P', 133.322387415, 'mmHg', 'millimètre de mercure', 'mmhg', 'torr'),
+    @('W', 1, 'W', 'watt', 'w', 'watts'), @('W', 1000, 'kW', 'kilowatt', 'kw', 'kilowatts'), @('W', 1e6, 'MW', 'mégawatt', 'mw', 'mégawatts'),
+    @('W', 735.49875, 'ch', 'cheval-vapeur', 'cv', 'chevaux', 'cheval', 'chevaux-vapeur'), @('W', 745.699872, 'hp', 'horsepower'),
+    @('Ang', 1, 'deg', 'degré d''angle', 'degrés d''angle', 'degre d''angle'), @('Ang', 57.29577951308232, 'rad', 'radian', 'radians'), @('Ang', 0.9, 'grad', 'grade', 'grades', 'gon'),
+    @('Ang', 360, 'tour', 'tours', 'rotation', 'rotations'), @('Ang', (1 / 60), 'arcmin', 'minute d''arc', 'minutes d''arc'), @('Ang', (1 / 3600), 'arcsec', 'seconde d''arc', 'secondes d''arc'),
+    @('F', 0, 'L/100 km', 'litres aux 100 km', 'l/100km', 'l/100 km', 'l/100', 'litres aux 100', 'l aux 100'), @('F', 1, 'km/L', 'kilomètres par litre', 'km/l', 'kml'),
+    @('F', 2, 'mpg', 'miles par gallon', 'mpg us'), @('F', 3, 'mpg UK', 'miles par gallon impérial', 'mpg uk')
 )
-$UnitMap = @{}; foreach ($ud in $UnitDefs) { for ($i = 2; $i -lt $ud.Count; $i++) { $UnitMap[$ud[$i]] = @($ud[0], $ud[1], $ud[2]) } }
-function Find-Unit([string]$s) { $s = $s.Trim().ToLower() -replace '\s+', ' ' -replace '^(de |d''|des |en )', ''; if ($UnitMap.ContainsKey($s)) { return $UnitMap[$s] }; if ($s.EndsWith('s') -and $UnitMap.ContainsKey($s.TrimEnd('s'))) { return $UnitMap[$s.TrimEnd('s')] }; $null }
-function Try-Convert([string]$raw) {
-    $m = [regex]::Match($raw.Trim().TrimEnd('?', ' '), '^(?:convertis?|conversion|combien (?:font|fait|de))?\s*(-?\d+(?:[.,]\d+)?)\s*(.+?)\s+(?:en|in|to|vers|=|->)\s+(.+)$', 'IgnoreCase')
-    if (-not $m.Success) { return $false }
-    $v = [double]($m.Groups[1].Value -replace ',', '.'); $a = Find-Unit $m.Groups[2].Value; $b = Find-Unit $m.Groups[3].Value
-    if (-not $a -or -not $b -or $a[0] -ne $b[0]) { return $false }
-    if ($a[0] -eq 'T') {
-        $k = switch ($a[1]) { 0 { $v + 273.15 } 1 { ($v - 32) * 5 / 9 + 273.15 } default { $v } }
-        $r = switch ($b[1]) { 0 { $k - 273.15 } 1 { ($k - 273.15) * 9 / 5 + 32 } default { $k } }
-        $lbl = @('°C', '°F', 'K'); Reply "$(Fmt-Num $v) $($lbl[$a[1]])" "= $(Fmt-Num $r) $($lbl[$b[1]])" 8 'happy'; return $true
+$UnitExact = @{}; $UnitMap = @{}; $UnitsByCat = @{}
+foreach ($ud in $UnitDefs) {
+    $info = @($ud[0], [double]$ud[1], $ud[2], $ud[3])
+    if (-not $UnitsByCat.ContainsKey($ud[0])) { $UnitsByCat[$ud[0]] = New-Object System.Collections.Generic.List[object] }
+    $UnitsByCat[$ud[0]].Add($info)
+    for ($i = 2; $i -lt $ud.Count; $i++) {
+        $al = [string]$ud[$i]; $UnitExact[$al] = $info
+        $lo = $al.ToLower(); if (-not $UnitMap.ContainsKey($lo)) { $UnitMap[$lo] = $info }
     }
-    $r = $v * $a[1] / $b[1]
-    Reply "$(Fmt-Num $v) $($a[2])" "= $(Fmt-Num $r) $($b[2])" 8 'happy'; return $true
+}
+# monnaies : nom -> code (les taux viennent de la Banque centrale européenne)
+$CurNames = @{ 'euro' = 'EUR'; 'euros' = 'EUR'; '€' = 'EUR'; 'dollar' = 'USD'; 'dollars' = 'USD'; '$' = 'USD'; 'dollar américain' = 'USD'; 'dollars américains' = 'USD'; 'us$' = 'USD'
+    'livre sterling' = 'GBP'; 'livres sterling' = 'GBP'; '£' = 'GBP'; 'yen' = 'JPY'; 'yens' = 'JPY'; '¥' = 'JPY'; 'franc suisse' = 'CHF'; 'francs suisses' = 'CHF'
+    'dollar canadien' = 'CAD'; 'dollars canadiens' = 'CAD'; 'dollar australien' = 'AUD'; 'dollars australiens' = 'AUD'; 'yuan' = 'CNY'; 'yuans' = 'CNY'; 'renminbi' = 'CNY'
+    'roupie' = 'INR'; 'roupies' = 'INR'; 'won' = 'KRW'; 'wons' = 'KRW'; 'real' = 'BRL'; 'reais' = 'BRL'; 'réal' = 'BRL'; 'peso mexicain' = 'MXN'; 'pesos mexicains' = 'MXN'
+    'couronne suédoise' = 'SEK'; 'couronnes suédoises' = 'SEK'; 'couronne norvégienne' = 'NOK'; 'couronnes norvégiennes' = 'NOK'; 'couronne danoise' = 'DKK'; 'couronnes danoises' = 'DKK'
+    'zloty' = 'PLN'; 'zlotys' = 'PLN'; 'livre turque' = 'TRY'; 'livres turques' = 'TRY'; 'rand' = 'ZAR'; 'rands' = 'ZAR'; 'forint' = 'HUF'; 'forints' = 'HUF' }
+$CurLabels = @{ EUR = 'euro'; USD = 'dollar américain'; GBP = 'livre sterling'; JPY = 'yen'; CHF = 'franc suisse'; CAD = 'dollar canadien'; AUD = 'dollar australien'; CNY = 'yuan'
+    INR = 'roupie indienne'; KRW = 'won'; BRL = 'réal'; MXN = 'peso mexicain'; SEK = 'couronne suédoise'; NOK = 'couronne norvégienne'; DKK = 'couronne danoise'; PLN = 'zloty'; TRY = 'livre turque'; ZAR = 'rand'; HUF = 'forint' }
+$CurSymbols = @{ EUR = '€'; USD = '$'; GBP = '£'; JPY = '¥' }
+
+function Find-Unit([string]$s) {
+    $s = ($s.Trim() -replace '\s+', ' ' -replace '^(de |d''|des |du |en |les |la |le )', '' -replace '\.$', '').Trim()
+    if (-not $s) { return $null }
+    if ($UnitExact.ContainsKey($s)) { return $UnitExact[$s] }
+    $lo = $s.ToLower()
+    if ($CurNames.ContainsKey($lo)) { $cd = $CurNames[$lo]; return @('C', $cd, $cd, $cd) }
+    if ($lo -match '^[a-z]{3}$' -and $script:fx -and $script:fx.rates.ContainsKey($lo.ToUpper())) { $cd = $lo.ToUpper(); return @('C', $cd, $cd, $cd) }
+    if ($lo -match '^(eur|usd|gbp|jpy|chf|cad|aud|cny|inr|krw|brl|mxn|sek|nok|dkk|pln|try|zar|huf)$') { $cd = $lo.ToUpper(); return @('C', $cd, $cd, $cd) }
+    if ($UnitMap.ContainsKey($lo)) { return $UnitMap[$lo] }
+    if ($lo.EndsWith('s') -and $UnitMap.ContainsKey($lo.TrimEnd('s'))) { return $UnitMap[$lo.TrimEnd('s')] }
+    $null
+}
+function Round-Sig([double]$v, [int]$n = 6) {
+    if ($v -eq 0 -or [double]::IsNaN($v) -or [double]::IsInfinity($v)) { return $v }
+    $dg = [math]::Ceiling([math]::Log10([math]::Abs($v))); $pl = $n - [int]$dg
+    if ($pl -lt 0) { $sc = [math]::Pow(10, -$pl); return [math]::Round($v / $sc) * $sc }
+    [math]::Round($v, [math]::Min(15, $pl))
+}
+function Fmt-Conv([double]$v) { Calc-Fmt (Round-Sig $v 6) }
+function Unit-Name($u) { if ($u[0] -eq 'C' -and $CurSymbols.ContainsKey($u[2])) { $CurSymbols[$u[2]] } else { $u[2] } }
+function Convert-Value([double]$v, $a, $b) {
+    switch ($a[0]) {
+        'T' {
+            $kv = switch ([int]$a[1]) { 0 { $v + 273.15 } 1 { ($v - 32) * 5 / 9 + 273.15 } default { $v } }
+            return $(switch ([int]$b[1]) { 0 { $kv - 273.15 } 1 { ($kv - 273.15) * 9 / 5 + 32 } default { $kv } })
+        }
+        'F' {
+            # tout passe par km/L (attention : L/100 km est l'inverse)
+            if ($v -eq 0) { throw 'Valeur nulle impossible ici' }
+            $kml = switch ([int]$a[1]) { 0 { 100 / $v } 1 { $v } 2 { $v * 0.425143707 } default { $v * 0.354006189 } }
+            return $(switch ([int]$b[1]) { 0 { 100 / $kml } 1 { $kml } 2 { $kml / 0.425143707 } default { $kml / 0.354006189 } })
+        }
+        'C' {
+            $ra = $script:fx.rates[[string]$a[2]]; $rb = $script:fx.rates[[string]$b[2]]
+            if (-not $ra -or -not $rb) { throw "Taux inconnu pour $(if (-not $ra) { $a[2] } else { $b[2] })" }
+            return $v / $ra * $rb
+        }
+        default { return $v * [double]$a[1] / [double]$b[1] }
+    }
+}
+function Conv-Number([string]$txt) {
+    # « 6 000 », « 1,5 », « 1/2 », « 3*4 » : on passe par la calculatrice
+    $txt = $txt.Trim(); if (-not $txt) { return $null }
+    $d = 0.0
+    if ([double]::TryParse(($txt -replace ',', '.'), [Globalization.NumberStyles]::Float, $inv, [ref]$d)) { return $d }
+    $r = Calc-Run (Calc-Normalize $txt); if ($r[0]) { return [double]$r[2] }
+    $null
+}
+$DefaultTargets = @{ km = 'mi'; mi = 'km'; m = 'ft'; ft = 'm'; cm = 'in'; in = 'cm'; kg = 'lb'; lb = 'kg'; g = 'oz'; oz = 'g'; l = 'gal'; gal = 'l'; '°C' = '°F'; '°F' = '°C'; K = '°C'
+    'km/h' = 'mph'; mph = 'km/h'; 'L/100 km' = 'mpg'; mpg = 'L/100 km'; ha = 'acre'; acre = 'ha'; 'm²' = 'ft²'; 'ft²' = 'm²'; kWh = 'J'; ch = 'kW'; kW = 'ch'; tasse = 'ml'; EUR = 'USD'; USD = 'EUR'; GBP = 'EUR' }
+
+function Try-Convert([string]$raw) {
+    $q = $raw.Trim().TrimEnd('?', ' ', '.', '!')
+    $explicit = $q -match '^(convertis?|convertir|conversion)\b'
+    $q = [regex]::Replace($q, '^(?:convertis?|convertir|conversion|calcule)\s*:?\s*', '', 'IgnoreCase')
+    # « combien de cm dans 3 m », « combien de miles font 10 km »
+    $m = [regex]::Match($q, "^combien (?:de |d'|d’)?(.+?)\s+(?:dans|font|fait|pour|y a-t-il dans|il y a dans)\s+(.+)$", 'IgnoreCase')
+    if ($m.Success) { $q = "$($m.Groups[2].Value) en $($m.Groups[1].Value)" }
+    $q = [regex]::Replace($q, "\s*(?:c'est|ça fait|ca fait|ça donne|ca donne|font|fait)\s+combien\s*", ' ', 'IgnoreCase') -replace '\s+', ' '
+    # composés : 5 pieds 10 / 5'10" -> pouces ; 1h30 -> minutes
+    $q = [regex]::Replace($q, "(\d+)\s*(?:pieds?|ft|')\s*(\d+(?:[.,]\d+)?)\s*(?:pouces?|in|po|"")?(?=\s|$)", [System.Text.RegularExpressions.MatchEvaluator] { param($mm) "$([double]$mm.Groups[1].Value * 12 + [double]($mm.Groups[2].Value -replace ',', '.')) pouces" })
+    $q = [regex]::Replace($q, '(\d+)\s*h\s*(\d{1,2})(?![\d/])', [System.Text.RegularExpressions.MatchEvaluator] { param($mm) "$([int]$mm.Groups[1].Value * 60 + [int]$mm.Groups[2].Value) min" })
+    $m = [regex]::Match($q, '^(?<num>[-+]?[\d(][\d\s.,/*()+\-^]*?)\s*(?<from>[^\d\s(].*?)\s+(?:en|in|to|vers|=|->|→|en des|en de)\s+(?<to>.+)$', 'IgnoreCase')
+    $numTxt = $null; $fromTxt = $null; $toTxt = $null
+    if ($m.Success) { $numTxt = $m.Groups['num'].Value; $fromTxt = $m.Groups['from'].Value; $toTxt = $m.Groups['to'].Value }
+    elseif ($explicit) {
+        $m = [regex]::Match($q, '^(?<num>[-+]?[\d(][\d\s.,/*()+\-^]*?)\s*(?<from>[^\d\s(].*)$')
+        if (-not $m.Success) { return $false }
+        $numTxt = $m.Groups['num'].Value; $fromTxt = $m.Groups['from'].Value
+    } else { return $false }
+    $a = Find-Unit $fromTxt; if (-not $a) { return $false }
+    if ($toTxt) { $b = Find-Unit $toTxt } else { $tg = $DefaultTargets[[string]$a[2]]; $b = if ($tg) { Find-Unit $tg } else { $null } }
+    if (-not $b) { if ($explicit) { Reply 'Je ne connais pas cette unité' "Dis « convertisseur » pour voir toutes les unités" 6 'confused'; return $true }; return $false }
+    if ($a[0] -ne $b[0]) {
+        if (-not $explicit -and $a[0] -eq 'Ti') { return $false }   # « 5 min en … » peut être autre chose qu'une conversion
+        Reply 'Conversion impossible' "On ne peut pas passer de « $($ConvCats[$a[0]]) » à « $($ConvCats[$b[0]]) »" 6 'confused'; return $true }
+    $v = Conv-Number $numTxt; if ($null -eq $v) { return $false }
+    if ($a[0] -eq 'C' -and -not (Fx-Ready)) { Fx-Fetch $raw; return $true }
+    try { $r = Convert-Value $v $a $b } catch { Reply 'Conversion impossible' "$($_.Exception.Message)" 6 'confused'; return $true }
+    $left = "$(Fmt-Conv $v) $(Unit-Name $a)"; $right = "$(Fmt-Conv $r) $(Unit-Name $b)"
+    $note = if ($a[0] -eq 'C') { "  (taux du $($script:fx.date))" } else { '' }
+    Calc-AddHist $left $right
+    Reply $left ("= $right$note") 20 'happy'
+    return $true
+}
+
+# ---- Taux de change (Banque centrale européenne, public et gratuit ; rien n'est envoyé) ----
+$fxFile = Join-Path $dataDir 'taux.json'
+$script:fx = $null; $script:fxPending = $null; $script:fxTask = $null; $script:fxFailed = $false
+try {
+    if (Test-Path $fxFile) {
+        $fj = Get-Content $fxFile -Raw -Encoding UTF8 | ConvertFrom-Json; $rt = @{}
+        foreach ($pp in $fj.rates.PSObject.Properties) { $rt[$pp.Name] = [double]$pp.Value }
+        $script:fx = @{ date = [string]$fj.date; fetched = [datetime]::Parse([string]$fj.fetched, $inv, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime(); rates = $rt }
+    }
+} catch { Log "Taux de change (fichier) : $_" }
+function Fx-Ready {
+    if (-not $script:fx -or $script:fx.rates.Count -lt 2) { return $false }
+    if ($script:fxFailed -or $T.FxOnline -eq '0') { return $true }
+    ((Get-Date) - $script:fx.fetched).TotalHours -lt 12
+}
+function Fx-Fetch([string]$pend) {
+    if ($T.FxOnline -eq '0') {
+        if ($script:fx) { if ($pend) { $null = Try-Convert $pend } } else { Reply 'Monnaies désactivées' 'Active « Taux de change » dans Personnaliser…' 6 'confused' }
+        return
+    }
+    if ($pend) { $script:fxPending = $pend }
+    if ($script:fxTask) { return }
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+    $script:fxTask = $script:http.GetStringAsync('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml')
+    if ($pend) { Reply 'Taux de change' 'Je récupère les taux du jour…' 4 'think' }
+    $script:fxTimer.Start()
+}
+$script:fxTimer = New-Object System.Windows.Threading.DispatcherTimer; $script:fxTimer.Interval = [TimeSpan]::FromMilliseconds(400)
+$script:fxTimer.Add_Tick({
+    try {
+        $tk = $script:fxTask; if (-not $tk -or -not $tk.IsCompleted) { return }
+        $script:fxTimer.Stop(); $script:fxTask = $null
+        if ($tk.IsFaulted -or $tk.IsCanceled) {
+            Log "Taux de change : téléchargement impossible"; $script:fxFailed = $true
+            if ($script:fx) { if ($script:fxPending) { $pd = $script:fxPending; $script:fxPending = $null; $null = Try-Convert $pd } }
+            else { $script:fxPending = $null; Reply 'Taux de change' 'Impossible de les récupérer (pas d''internet ?)' 5 'confused' }
+            return
+        }
+        [xml]$doc = $tk.Result; $rt = @{ EUR = 1.0 }; $dt = ''
+        foreach ($node in $doc.GetElementsByTagName('Cube')) {
+            if ($node.HasAttribute('time')) { $dt = $node.GetAttribute('time') }
+            if ($node.HasAttribute('currency')) { $rt[$node.GetAttribute('currency')] = [double]::Parse($node.GetAttribute('rate'), $inv) }
+        }
+        $shown = $dt; try { $shown = ([datetime]::ParseExact($dt, 'yyyy-MM-dd', $inv)).ToString('dd/MM') } catch { }
+        $script:fx = @{ date = $shown; fetched = Get-Date; rates = $rt }; $script:fxFailed = $false
+        [System.IO.File]::WriteAllText($fxFile, (ConvertTo-Json -InputObject @{ date = $shown; fetched = (Get-Date).ToString('o'); rates = $rt } -Depth 3), $utf8)
+        if ($script:fxPending) { $pd = $script:fxPending; $script:fxPending = $null; $null = Try-Convert $pd }
+        if ($script:convWin) { Conv-Update $true }
+    } catch { Log "Taux de change : $_"; $script:fxTask = $null; $script:fxTimer.Stop() }
+})
+
+# ---- Fenêtre « Convertisseur » ----
+$script:convCat = 'L'
+function Conv-Units([string]$cat) {
+    # liste des unités d'une catégorie : @(info, texte affiché)
+    $out = New-Object System.Collections.Generic.List[object]
+    if ($cat -eq 'C') {
+        if (-not $script:fx) { return , $out }
+        $codes = @('EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD') + @($script:fx.rates.Keys | Sort-Object) | Select-Object -Unique
+        foreach ($cd in $codes) { if ($script:fx.rates.ContainsKey($cd)) { $out.Add(@(@('C', $cd, $cd, $cd), "$cd — $(if ($CurLabels.ContainsKey($cd)) { $CurLabels[$cd] } else { $cd })")) } }
+        return , $out
+    }
+    foreach ($u in $UnitsByCat[$cat]) { $out.Add(@($u, "$($u[2]) — $($u[3])")) }
+    , $out
+}
+function Show-Convert {
+    try {
+        if ($script:convWin) { $script:convWin.Activate() | Out-Null; return }
+        $w = [Windows.Markup.XamlReader]::Parse(($gamesXaml -replace 'Width="440"', 'Width="400"' -replace 'Title="Jeux de Nyx"', 'Title="Convertisseur de Nyx"')); $script:convWin = $w
+        $pb = Popup-Brushes; $card = $w.FindName('Card'); $card.Background = $pb.Bg; $card.BorderBrush = $pb.Rim
+        $w.FontFamily = New-Object System.Windows.Media.FontFamily $T.Font
+        foreach ($n in 'Title', 'Close', 'Icon') { $w.FindName($n).Foreground = $textBr }
+        $w.FindName('Title').Text = 'Convertisseur'; $w.FindName('Icon').Text = [string][char]0xE8AB; $w.FindName('Tabs').Visibility = 'Collapsed'
+        $w.FindName('Close').Add_MouseLeftButtonDown({ param($s9, $e9) $e9.Handled = $true; $script:convWin.Close() })
+        $w.FindName('Head').Add_MouseLeftButtonDown({ param($s9, $e9) if ($e9.Handled) { return }; try { $script:convWin.DragMove() } catch {} })
+        $w.Add_PreviewKeyDown({ param($s2, $e2) if ($e2.Key -eq 'Escape') { $s2.Close() } })
+        $w.Add_Closed({ $script:convWin = $null })
+        $sp = New-Object System.Windows.Controls.StackPanel; $null = $w.FindName('Body').Children.Add($sp)
+        # catégories en pastilles
+        $cats = New-Object System.Windows.Controls.WrapPanel; $cats.Margin = New-Object System.Windows.Thickness(0, 0, 0, 10); $script:convCats = $cats
+        foreach ($ck in $ConvCats.Keys) {
+            $c = New-Chip $ConvCats[$ck] { param($s2, $e2) $script:convCat = [string]$s2.Tag; Conv-Update $true }; $c.Tag = $ck
+            $null = $cats.Children.Add($c)
+        }
+        $null = $sp.Children.Add($cats)
+        $mkCombo = {
+            $cb = New-Object System.Windows.Controls.ComboBox; $cb.Height = 32; $cb.FontSize = 13; $cb.VerticalContentAlignment = 'Center'; $cb.MaxDropDownHeight = 320
+            $cs = Get-ComboStyle; if ($cs) { $cb.Style = $cs }
+            $cb.Add_SelectionChanged({ if (-not $script:convBusy) { Conv-Update $false } }); $cb }
+        # valeur + unité de départ
+        $row1 = New-Object System.Windows.Controls.DockPanel
+        $val = New-Object System.Windows.Controls.TextBox; $val.Width = 120; $val.Height = 32; $val.FontSize = 16; $val.Text = '1'; $val.VerticalContentAlignment = 'Center'; $val.Padding = New-Object System.Windows.Thickness(8, 0, 8, 0)
+        $val.BorderThickness = New-Object System.Windows.Thickness(0); $val.Background = Br '#FFFFFF' 0.10; $val.Foreground = $textBr; $val.CaretBrush = $textBr; $val.Margin = New-Object System.Windows.Thickness(0, 0, 8, 0)
+        $val.Add_TextChanged({ Conv-Update $false }); $script:convVal = $val
+        $null = $row1.Children.Add($val); $fromCb = & $mkCombo; $null = $row1.Children.Add($fromCb); $script:convFrom = $fromCb
+        $null = $sp.Children.Add($row1)
+        # bouton inverser
+        $sw = New-Chip "$([char]0x21C5)  inverser" { $fi = $script:convFrom.SelectedIndex; $script:convBusy = $true; $script:convFrom.SelectedIndex = $script:convTo.SelectedIndex; $script:convTo.SelectedIndex = $fi; $script:convBusy = $false; Conv-Update $false }
+        $sw.HorizontalAlignment = 'Center'; $sw.Margin = New-Object System.Windows.Thickness(0, 6, 0, 6); $null = $sp.Children.Add($sw)
+        $toCb = & $mkCombo; $script:convTo = $toCb; $null = $sp.Children.Add($toCb)
+        # résultat
+        $res = New-TextBlockG '' 28 'Bold'; $res.TextAlignment = 'Center'; $res.Margin = New-Object System.Windows.Thickness(0, 14, 0, 2); $res.Cursor = 'Hand'; $res.ToolTip = 'Cliquer pour copier'; $script:convRes = $res
+        $res.Add_MouseLeftButtonUp({ $tx = $script:convRes.Tag; if ($tx) { try { [System.Windows.Clipboard]::SetText([string]$tx); $script:convNote.Text = 'Copié !' } catch {} } })
+        $null = $sp.Children.Add($res)
+        $note = New-TextBlockG '' 11 'Normal' $subBr; $note.TextAlignment = 'Center'; $script:convNote = $note; $null = $sp.Children.Add($note)
+        $hl = New-TextBlockG 'Dans toutes les unités' 12 'SemiBold' $subBr; $hl.Margin = New-Object System.Windows.Thickness(4, 12, 0, 4); $null = $sp.Children.Add($hl)
+        $all = New-Object System.Windows.Controls.StackPanel; $script:convAll = $all
+        $asv = New-Object System.Windows.Controls.ScrollViewer; $asv.MaxHeight = 210; $asv.VerticalScrollBarVisibility = 'Auto'; $asv.Content = $all; $null = $sp.Children.Add($asv)
+        $tip = New-TextBlockG 'Astuce : tu peux aussi écrire « 5 miles en km », « combien de cm dans 3 m » ou « 20 € en dollars » dans la capsule.' 11 'Normal' $subBr; $tip.Margin = New-Object System.Windows.Thickness(4, 8, 0, 0); $null = $sp.Children.Add($tip)
+        Conv-Update $true
+        Pop-In $w; $w.Show(); $w.Activate() | Out-Null; $val.Focus() | Out-Null; $val.SelectAll()
+    } catch { Log "Convertisseur : $_ $($_.ScriptStackTrace)" }
+}
+function Conv-Update([bool]$refill) {
+    if (-not $script:convWin) { return }
+    $cat = $script:convCat
+    foreach ($c in $script:convCats.Children) { $on = [string]$c.Tag -eq $cat; $c.BorderBrush = $(if ($on) { $accent } else { Br '#FFFFFF' 0.12 }); $c.Child.Foreground = $(if ($on) { $accent } else { $textBr }) }
+    if ($refill) {
+        if ($cat -eq 'C' -and -not (Fx-Ready)) { Fx-Fetch '' }
+        $script:convBusy = $true
+        $units = Conv-Units $cat; $script:convUnits = $units
+        foreach ($cb in $script:convFrom, $script:convTo) { $cb.Items.Clear(); foreach ($uu in $units) { $null = $cb.Items.Add($uu[1]) } }
+        $defs = @{ L = @('km', 'mi'); M = @('kg', 'lb'); V = @('l', 'gal'); A = @('m²', 'ft²'); T = @('°C', '°F'); S = @('km/h', 'mph'); Ti = @('h', 'min'); D = @('Go', 'Mo'); DS = @('Mbit/s', 'Mo/s')
+            E = @('kcal', 'kJ'); P = @('bar', 'psi'); W = @('ch', 'kW'); Ang = @('deg', 'rad'); F = @('L/100 km', 'mpg'); C = @('EUR', 'USD') }[$cat]
+        $script:convFrom.SelectedIndex = 0; $script:convTo.SelectedIndex = [math]::Min(1, [math]::Max(0, $units.Count - 1))
+        for ($q = 0; $q -lt $units.Count; $q++) { if ($units[$q][0][2] -eq $defs[0]) { $script:convFrom.SelectedIndex = $q }; if ($units[$q][0][2] -eq $defs[1]) { $script:convTo.SelectedIndex = $q } }
+        $script:convBusy = $false
+    }
+    $units = $script:convUnits; $script:convAll.Children.Clear()
+    if (-not $units -or $units.Count -eq 0) { $script:convRes.Text = ''; $script:convNote.Text = $(if ($cat -eq 'C') { 'Chargement des taux de change…' } else { '' }); return }
+    $v = Conv-Number $script:convVal.Text
+    $fi = $script:convFrom.SelectedIndex; $ti = $script:convTo.SelectedIndex
+    if ($null -eq $v -or $fi -lt 0 -or $ti -lt 0) { $script:convRes.Text = '…'; $script:convRes.Tag = $null; return }
+    $a = $units[$fi][0]; $b = $units[$ti][0]
+    try {
+        $r = Convert-Value $v $a $b
+        $script:convRes.Text = "$(Fmt-Conv $r) $(Unit-Name $b)"; $script:convRes.Tag = (Fmt-Conv $r)
+        $script:convNote.Text = "$(Fmt-Conv $v) $(Unit-Name $a)" + $(if ($cat -eq 'C') { "  ·  taux BCE du $($script:fx.date)" } else { '' })
+    } catch { $script:convRes.Text = '—'; $script:convNote.Text = "$($_.Exception.Message)" }
+    for ($q = 0; $q -lt $units.Count; $q++) {
+        if ($q -eq $fi) { continue }
+        try { $rr = Convert-Value $v $a $units[$q][0] } catch { continue }
+        $ln = New-TextBlockG "$(Fmt-Conv $rr)  $($units[$q][1])" 13 'Normal'; $ln.Margin = New-Object System.Windows.Thickness(6, 1, 0, 1); $ln.TextTrimming = 'CharacterEllipsis'; $ln.TextWrapping = 'NoWrap'
+        $null = $script:convAll.Children.Add($ln)
+    }
 }
 
 # ------------------------- Chrono, focus -------------------------
@@ -2256,6 +3139,15 @@ function Place-TopDecor {
     foreach ($f in $script:snow) { [System.Windows.Controls.Canvas]::SetLeft($f.El, $w * ($f.F - 0.5)); [System.Windows.Controls.Canvas]::SetTop($f.El, $PT - 20 + $f.Y) }
 }
 $U.Pill.Add_SizeChanged({ Place-TopDecor })
+# Découpe arrondie du contenu (au lieu d'un cadre rectangulaire qui coupait l'ombre en carré autour de la capsule)
+$U.Pill.ClipToBounds = $false
+if (-not $useCapture) {
+    $U.Pill.Add_SizeChanged({
+        $pr = $U.Pill.CornerRadius.BottomLeft; $pw = $U.Pill.ActualWidth; $ph = $U.Pill.ActualHeight
+        $prc = if ($float) { New-Object System.Windows.Rect(0, 0, $pw, $ph) } else { New-Object System.Windows.Rect(0, (-$pr), $pw, ($ph + $pr)) }
+        $U.Inner.Clip = New-Object System.Windows.Media.RectangleGeometry($prc, $pr, $pr)
+    })
+}
 
 
 # ------------------------- Regard vers la souris, réveil -------------------------
@@ -2484,6 +3376,20 @@ function Check-PassThru([double]$d, $cur) {
         $S.ghost = $false; $S.overSince = $null; Set-PassThru $false; $S.hover = $true
     }
 }
+function Glass-Live([double]$d, $cur) {
+    # fond très clair : on fonce un peu le verre pour que le texte blanc reste lisible
+    $want = [math]::Min(0.7, $script:tintBase + [math]::Max(0, $script:glass.Luma - 0.55) * 0.7)
+    if ([math]::Abs($want - $script:tintOp) -gt 0.03) { $script:tintOp = $want; $U.GlassTint.Background = Br $T.Background $want }
+    # le reflet du liseré se tourne vers la souris
+    if ($script:rimBr) {
+        $pr = Screen-Rect $U.Pill $d 0; $cx2 = $pr.X + $pr.Width / 2; $cy2 = $pr.Y + $pr.Height / 2
+        $ang = [math]::Atan2(($cur.Y - $cy2) / [math]::Max(1, $pr.Height), ($cur.X - $cx2) / [math]::Max(1, $pr.Width))
+        if ($null -eq $script:rimAng -or [math]::Abs($ang - $script:rimAng) -gt 0.04) {
+            $script:rimAng = $ang; $ca = [math]::Cos($ang) * 0.5; $sa = [math]::Sin($ang) * 0.5
+            $script:rimBr.StartPoint = New-Object System.Windows.Point((0.5 + $ca), (0.5 + $sa)); $script:rimBr.EndPoint = New-Object System.Windows.Point((0.5 - $ca), (0.5 - $sa))
+        }
+    }
+}
 $mouseTimer = New-Object System.Windows.Threading.DispatcherTimer
 $mouseTimer.Interval = [TimeSpan]::FromMilliseconds(60)
 $mouseTimer.Add_Tick({
@@ -2492,6 +3398,7 @@ $mouseTimer.Add_Tick({
         $d = $src.CompositionTarget.TransformToDevice.M11
         $c = [System.Windows.Forms.Cursor]::Position
         try { Check-PassThru $d $c } catch { Log "Passe-clic : $_" }
+        if ($script:glass) { try { Glass-Live $d $c } catch { } }
         $po = $U.Pill.TranslatePoint((New-Object System.Windows.Point(($U.Pill.ActualWidth / 2), ($U.Pill.ActualHeight / 2))), $win)
         $px = ($win.Left + $po.X) * $d; $py = ($win.Top + $po.Y) * $d
         $dx = $c.X - $px; $dy = $c.Y - $py; $dist = [math]::Sqrt($dx * $dx + $dy * $dy)
@@ -2524,6 +3431,7 @@ function Popup-Brushes {
     }
 }
 function Pop-In($w) {
+    Add-DarkStyles $w
     $card = $w.FindName('Card'); $sc = New-Object System.Windows.Media.ScaleTransform(0.92, 0.92); $card.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 0); $card.RenderTransform = $sc
     $card.Opacity = 0; Anim $card $P.Op 1 220; Anim $sc $P.SX 1 380 $easeBack; Anim $sc $P.SY 1 380 $easeBack
 }
@@ -2609,7 +3517,7 @@ $Book = @(
     @{ N = 'Rappels'; I = 0xE7ED; D = 'Des rappels à une date et une heure. Ils sont gardés même après un redémarrage.'; X = @('rappel demain 18h sport', 'fais-moi penser à sortir les poubelles ce soir', 'rappel dans 20 min linge', 'rappel le 24/12 cadeau', 'rappels', 'supprime rappel 2'); Tip = 'Sans heure précisée, un rappel est mis à 9 h.' }
     @{ N = 'Calendrier et comptes à rebours'; I = 0xE787; D = 'Un vrai calendrier avec tes événements et rappels, et des comptes à rebours J-x (confettis le jour J).'; X = @('calendrier', 'événement vidéo anglais le 20/12', 'événement anniversaire le 3 mars', 'événements', 'supprime événement 1'); Tip = 'Dans le calendrier, clique sur un jour puis écris : « anniversaire de Léa » (compte à rebours) ou « 18h dentiste » (rappel).' }
     @{ N = 'Notes et post-it'; I = 0xE70B; D = 'Des notes rapides sous la capsule, et des post-it à coller sur ton bureau.'; X = @('note : acheter du lait', 'post-it : appeler Léa', 'notes', 'efface les notes cochées'); Tip = 'Sur un post-it : glisse pour le déplacer, double-clic pour le modifier.' }
-    @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('calculatrice', '6 000 / 24 000 000', '17 mod 5', '2^10', 'racine de 144', '5!', '15 % de 80', '3h20 + 45 min', '5 miles en km', '350 °F en °C'); Tip = 'Dis « calculatrice » pour l''ouvrir avec un pavé et l''historique. Les espaces dans les grands nombres sont compris.' }
+    @{ N = 'Calculs et conversions'; I = 0xE8EF; D = 'Calculs instantanés et conversions d''unités, sans Internet.'; X = @('calculatrice', 'convertisseur', '6 000 / 24 000 000', '17 mod 5', '2^10', '15 % de 80', '5 miles en km', '20 € en dollars', 'combien de cm dans 3 m', '5 pieds 10 en cm', '1h30 en minutes', '7 L/100 km en mpg', '500 Go en To'); Tip = 'Dis « calculatrice » ou « convertisseur » pour les ouvrir. 15 types d''unités : longueur, masse, volume, surface, température, vitesse, durée, données, débit, énergie, pression, puissance, angle, consommation et monnaies (taux du jour).' }
     @{ N = 'Presse-papiers'; I = 0xE8C8; D = 'Nyx retient tes 10 dernières copies (en mémoire seulement, jamais enregistrées) pour les ressortir.'; X = @('copies', 'copie 2'); Tip = 'Les copies des gestionnaires de mots de passe sont ignorées.' }
     @{ N = 'Jeux et hasard'; I = 0xE7FC; D = 'Des mini-jeux dans une fenêtre, et du hasard directement dans la capsule.'; X = @('jeux', 'morpion', 'puissance 4', 'puissance 4 à 2', 'bataille navale', 'pong à 2', 'pendu', 'démineur', '2048', 'snake', 'tetris', 'runner', 'chifoumi', 'devine le nombre', 'réflexe', 'lance un dé', 'pile ou face'); Tip = 'Les jeux à deux (morpion, puissance 4, bataille navale, pong, pendu) se jouent contre Nyx ou à 2 joueurs. Tes records sont gardés.' }
     @{ N = 'Courses'; I = 0xE7BF; D = 'Une liste de courses à cocher. Chaque lundi, tout se décoche pour la nouvelle semaine.'; X = @('courses : lait, pain, oeufs', 'courses', 'vide les courses'); Tip = 'Tu peux aussi ajouter des articles directement dans la fenêtre.' }
@@ -4287,7 +5195,7 @@ $win.Add_SourceInitialized({
     $ex = [NyxWin]::GetWindowLong($script:hwnd, -20)
     [void][NyxWin]::SetWindowLong($script:hwnd, -20, ($ex -bor 0x80))   # pas dans Alt+Tab
     if ($T.ClickThrough -ne '0') { Set-PassThru $true }
-    if ($glassMode -ge 2 -and -not $streamVisible) {
+    if ($useCapture -and -not $streamVisible) {
         # Nyx s'exclut des captures d'écran pour pouvoir « voir » ce qu'il y a derrière lui
         if (-not [NyxWin]::SetWindowDisplayAffinity($script:hwnd, 0x11)) { Log 'Liquid Glass indisponible (Windows trop ancien) : passage en translucide.'; $script:noLiquid = $true }
     }
@@ -4308,7 +5216,15 @@ $startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'Nyx.lnk'
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = Make-Icon; $tray.Text = $T.Name; $tray.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$miTalk = $menu.Items.Add("Lui parler  ($($T.Hotkey))")
+$menu.Font = New-Object System.Drawing.Font('Segoe UI', 10)
+$menu.Padding = New-Object System.Windows.Forms.Padding(2, 6, 2, 6)
+$menu.ShowCheckMargin = $false; $menu.ShowImageMargin = $true
+try { $acM = Col $T.Accent; $script:menuRend = New-Object NyxMenuRenderer([int]$acM.R, [int]$acM.G, [int]$acM.B); $menu.Renderer = $script:menuRend
+    $script:menuRend.SetLight((Ui-IsLight))
+    $menu.Add_HandleCreated({ try { $script:menuRend.Style($menu.Handle) } catch {} })
+    $menu.Add_Opening({ try { $script:menuRend.SetLight((Ui-IsLight)); if ($menu.IsHandleCreated) { $script:menuRend.Style($menu.Handle) } } catch {} })
+} catch { Log "Menu : $_" }
+$miTalk = $menu.Items.Add('Lui parler'); $miTalk.ShortcutKeyDisplayString = $T.Hotkey
 $miTalk.Add_Click({ Start-Typing })
 $miTheme = $menu.Items.Add('Personnaliser…')
 $miTheme.Font = New-Object System.Drawing.Font($miTheme.Font, [System.Drawing.FontStyle]::Bold)
@@ -4351,14 +5267,24 @@ $null = $menu.Items.Add($miStart)
 $null = $menu.Items.Add('-')
 $miQuit = $menu.Items.Add('Quitter')
 $miQuit.Add_Click({ $tray.Visible = $false; $win.Dispatcher.InvokeShutdown() })
+# une icône devant chaque ligne, des lignes un peu plus hautes, des interrupteurs pour les options
+$menuGlyphs = @{ $miTalk = 0xE8BD; $miTheme = 0xE771; $miGames = 0xE7FC; $miCourses = 0xE7BF; $miBook = 0xE736; $miTeach = 0xE70F; $miLock = 0xE72E
+    $miPos = 0xE81D; $miSnap = 0xE722; $miUpd = 0xE895; $miReload = 0xE72C; $miStart = 0xE7E8; $miQuit = 0xE711 }
+foreach ($mi in $menu.Items) {
+    if ($mi -is [System.Windows.Forms.ToolStripMenuItem]) {
+        $mi.Padding = New-Object System.Windows.Forms.Padding(0, 4, 0, 4)
+        if ($menuGlyphs.ContainsKey($mi)) { $mi.Tag = [string][char]$menuGlyphs[$mi] }
+    }
+}
+foreach ($mi in $miLock, $miStart) { $mi.Name = 'toggle'; $mi.ShortcutKeyDisplayString = '          ' }
 $tray.ContextMenuStrip = $menu
 $tray.Add_MouseClick({ param($s2, $e) if ($e.Button -eq 'Left') { Start-Typing } })
 $tray.Add_MouseDoubleClick({ Show-Settings })
 
 # ------------------------- Fenêtre de personnalisation -------------------------
-$ThemeOrder = 'Name', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
+$ThemeOrder = 'Name', 'WinTheme', 'Glass', 'Float', 'StreamVisible', 'Background', 'BackgroundOpacity', 'GlassTint', 'Shadow', 'Border', 'BorderWidth', 'Accent', 'Text', 'SubText', 'InputBackground', 'Font',
     'EyeStyle', 'Eyes', 'Pupil', 'EyeWidth', 'EyeHeight', 'EyeGap', 'EyeRoundness', 'WidthIdle', 'WidthWide', 'Height', 'OpenWidth', 'OpenHeight', 'PeekSeconds', 'Hotkey', 'ChatEnabled', 'ChatModel', 'OllamaAuto', 'OllamaIdle', 'Avatar', 'Typewriter', 'PostItColor', 'Seasonal', 'ClipHistory', 'SunStyle', 'GameMode', 'LockPos', 'MusicLaunch', 'MusicApp', 'ClickThrough',
-    'Look', 'PillShape', 'Outline', 'EqStyle', 'ArtStyle', 'RestFace', 'Blink', 'Scale', 'AlertSound', 'IdleShow', 'EnterAnim', 'CatStyle', 'CatEars', 'Mouth', 'CatColor', 'CatMark', 'BarEyes', 'BarClock', 'BarCat', 'UpdateCheck'
+    'Look', 'PillShape', 'Outline', 'EqStyle', 'ArtStyle', 'RestFace', 'Blink', 'Scale', 'AlertSound', 'IdleShow', 'EnterAnim', 'CatStyle', 'CatEars', 'Mouth', 'CatColor', 'CatMark', 'BarEyes', 'BarClock', 'BarCat', 'UpdateCheck', 'FxOnline'
 $Presets = [ordered]@{
     'Zen endormi' = @{ Look = 'zen'; Avatar = 'eyes'; Outline = 'none'; Glass = '2'; Float = '1'; Background = '#101114'; BackgroundOpacity = '0.55'; Eyes = '#E8E8EA'; Accent = '#9AA0A6'; Text = '#F2F2F4'; SubText = '#A8ACB3'; EyeWidth = '10'; EyeHeight = '8'; EyeGap = '8'; InputBackground = '#26272C' }
     'Clair'     = @{ Look = 'classic'; Outline = 'thin'; Avatar = 'eyes'; EyeWidth = '7'; EyeHeight = '11'; EyeGap = '7'; Glass = '1'; Background = '#F4F3EF'; BackgroundOpacity = '0.92'; GlassTint = '#FFFFFF'; Eyes = '#1D1D1F'; Pupil = '#FFFFFF'; Accent = '#FF7A45'; Text = '#1D1D1F'; SubText = '#5A5A62'; EyeRoundness = '1'; InputBackground = '#E6E4DE' }
@@ -4395,7 +5321,7 @@ function Start-SnapMode {
     [void][NyxWin]::SetWindowDisplayAffinity($script:hwnd, 0)
     $S.peekUntil = (Get-Date).AddSeconds(10)
     $snapT = New-Object System.Windows.Threading.DispatcherTimer; $snapT.Interval = [TimeSpan]::FromSeconds(10)
-    $snapT.Add_Tick({ param($s2, $e2) $s2.Stop(); $script:snapMode = $false; if ($script:glass) { $script:glass.Paused = $false }; if ($glassMode -ge 2 -and -not $streamVisible) { [void][NyxWin]::SetWindowDisplayAffinity($script:hwnd, 0x11) } })
+    $snapT.Add_Tick({ param($s2, $e2) $s2.Stop(); $script:snapMode = $false; if ($script:glass) { $script:glass.Paused = $false }; if ($useCapture -and -not $streamVisible) { [void][NyxWin]::SetWindowDisplayAffinity($script:hwnd, 0x11) } })
     $snapT.Start()
     try { $tray.ShowBalloonTip(3000, $T.Name, 'Mode capture : 10 secondes pour prendre ta capture (Win+Maj+S).', 'Info') } catch {}
 }
@@ -4528,6 +5454,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.7' = 'Convertisseur, Liquid Glass plus réaliste, verre dépoli, mode stream auto, menus et réglages redessinés, mode clair des fenêtres'
     '1.4.6.2' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
     '1.4.5' = 'Nyx vérifie les mises à jour à chaque démarrage (et toutes les 6 heures)'
@@ -4582,16 +5509,16 @@ $script:setXaml = @'
       </Border.Background>
       <Grid>
         <StackPanel x:Name="PvRow" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,16"/>
-        <TextBlock x:Name="PvName" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" FontSize="12" Foreground="#E6FFFFFF"/>
+        <TextBlock x:Name="PvName" Tag="noflip" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14" FontSize="12" Foreground="#E6FFFFFF"/>
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,0,4">
       <StackPanel x:Name="Form" Margin="20,4,20,12"/>
     </ScrollViewer>
-    <Border Grid.Row="2" Background="#1F1F25" Padding="16,12">
+    <Border Grid.Row="2" Background="#1B1B20" BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="16,12">
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button x:Name="BtnCancel" Content="Annuler" Padding="16,6" Margin="0,0,8,0" Background="#2C2C34" Foreground="#EDEDF2" BorderThickness="0"/>
-        <Button x:Name="BtnSave" Content="Enregistrer et appliquer" Padding="16,6" Background="#EDEDF2" Foreground="#17171B" BorderThickness="0" FontWeight="SemiBold"/>
+        <Button x:Name="BtnCancel" Content="Annuler" Padding="18,8" Margin="0,0,8,0" Background="#14FFFFFF" Foreground="#EDEDF2" BorderBrush="#22FFFFFF" BorderThickness="1"/>
+        <Button x:Name="BtnSave" Content="Enregistrer et appliquer" Padding="18,8" Background="#EDEDF2" Foreground="#17171B" BorderThickness="0" FontWeight="SemiBold"/>
       </StackPanel>
     </Border>
   </Grid>
@@ -4699,14 +5626,15 @@ function New-PvCapsule($cfg, [bool]$music) {
     $ww = $(if ($music) { PvN $cfg 'WidthWide' } else { PvN $cfg 'WidthIdle' }) * $zs
     if (-not $music -and $idle -eq 'both') { $ww += 38 * $zs }
     $op = PvN $cfg 'BackgroundOpacity'; $gm = PvN $cfg 'Glass'; $fl = (PvN $cfg 'Float') -gt 0
-    if ($gm -ge 2) { $op = [math]::Max($op, 0.6) }   # sur l'aperçu coloré, le verre doit rester lisible
+    $pvGlass = $gm -eq 2 -or $gm -eq 3
+    if ($pvGlass) { $op = [math]::Max($op, 0.6) }   # sur l'aperçu coloré, le verre doit rester lisible
     $rr = $hh / 2; if ($cfg.PillShape -eq 'soft') { $rr = [math]::Min($rr, 11) } elseif ($cfg.PillShape -eq 'square') { $rr = [math]::Min($rr, 5) }
     $box = New-Object System.Windows.Controls.Grid; $box.VerticalAlignment = 'Top'; $box.HorizontalAlignment = 'Center'
     $pvSeason = if ($cfg.Seasonal -ne '0') { $Season } else { '' }
     $box.Margin = New-Object System.Windows.Thickness(0, $(if ($pvSeason) { 22 } elseif ($isCat -and $fl -and $cfg.CatEars -ne '0') { 15 } else { 0 }), 0, 0)
     $pl = New-Object System.Windows.Controls.Border; $pl.Width = $ww; $pl.Height = $hh
     $pl.CornerRadius = if ($fl) { New-Object System.Windows.CornerRadius($rr) } else { New-Object System.Windows.CornerRadius(0, 0, $rr, $rr) }
-    if ($gm -ge 2) {
+    if ($pvGlass) {
         $pl.Background = GradStops 0 0 0 1 @(@('#FFFFFF', 0.28, 0), @($cfg.Background, ($op * 0.6), 0.45), @($cfg.Background, $op, 1))
         $pl.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.75, 0), @('#FFFFFF', 0.12, 0.35), @('#FFFFFF', 0.45, 1)); $pl.BorderThickness = New-Object System.Windows.Thickness(1.2)
     } elseif ($gm -ge 1) {
@@ -4789,7 +5717,7 @@ function New-PvCapsule($cfg, [bool]$music) {
             $eCol = if ([string]$cfg.CatColor -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatColor } else { $null }
             $iCol = switch ($cst) { 'tigre' { '#FFB98A' } 'siamois' { '#E7B9A8' } 'kawaii' { '#FFB3CF' } default { '#FF9AB8' } }
             $eo = New-Object System.Windows.Shapes.Path; $eo.Data = [System.Windows.Media.Geometry]::Parse($shp[0])
-            $eo.Fill = $(if ($eCol) { Br $eCol } elseif ($gm -ge 2) { Br $cfg.Background ([math]::Min(1, $op + 0.5)) } else { $pl.Background }); $eo.Stroke = Br '#FFFFFF' 0.22; $eo.StrokeThickness = 0.8
+            $eo.Fill = $(if ($eCol) { Br $eCol } elseif ($pvGlass) { Br $cfg.Background ([math]::Min(1, $op + 0.5)) } else { $pl.Background }); $eo.Stroke = Br '#FFFFFF' 0.22; $eo.StrokeThickness = 0.8
             $null = $ec.Children.Add($eo)
             if ($cst -eq 'siamois') { $tp2 = New-Object System.Windows.Shapes.Path; $tp2.Data = [System.Windows.Media.Geometry]::Parse('M0.6,6 Q0,-1 9,1 Q12.5,3 14,6.5 Z'); $tp2.Fill = Br $(if ([string]$cfg.CatMark -match '^#[0-9a-fA-F]{6,8}$') { $cfg.CatMark } else { '#B08968' }); $null = $ec.Children.Add($tp2) }
             if ($shp[1]) { $ei = New-Object System.Windows.Shapes.Path; $ei.Data = [System.Windows.Media.Geometry]::Parse($shp[1]); $ei.Fill = Br $iCol 0.8; $null = $ec.Children.Add($ei) }
@@ -4830,6 +5758,7 @@ function New-PvBar($cfg) {
     $scrBox
 }
 function Update-Preview {
+    if ($script:setWin -and (Ui-IsLight)) { try { [NyxFlip]::Apply($script:setWin) } catch { } }
     try {
         $row = $script:pvRow; $row.Children.Clear()
         foreach ($mu in $false, $true) {
@@ -4870,13 +5799,37 @@ function New-SetTextBox($key) {
 }
 function Add-Slider($key, $label, $min, $max, $step, $fmt = '0') {
     $sp = New-Object System.Windows.Controls.DockPanel
-    $val = New-Object System.Windows.Controls.TextBlock; $val.Width = 44; $val.TextAlignment = 'Right'; $val.Foreground = Br '#EDEDF2'
-    [System.Windows.Controls.DockPanel]::SetDock($val, 'Right')
-    $sl = New-Object System.Windows.Controls.Slider; $sl.Minimum = $min; $sl.Maximum = $max; $sl.SmallChange = $step; $sl.TickFrequency = $step; $sl.IsSnapToTickEnabled = $true
+    # valeur dans une petite pastille à droite
+    $val = New-Object System.Windows.Controls.TextBlock; $val.TextAlignment = 'Center'; $val.Foreground = Br '#EDEDF2'; $val.FontSize = 12
+    $badge = New-Object System.Windows.Controls.Border; $badge.MinWidth = 46; $badge.Padding = New-Object System.Windows.Thickness(6, 3, 6, 3)
+    $badge.CornerRadius = New-Object System.Windows.CornerRadius(8); $badge.Background = Br '#FFFFFF' 0.08; $badge.Margin = New-Object System.Windows.Thickness(10, 0, 0, 0)
+    $badge.VerticalAlignment = 'Center'; $badge.Child = $val
+    [System.Windows.Controls.DockPanel]::SetDock($badge, 'Right')
+    $sl = New-Object System.Windows.Controls.Slider; $sl.Minimum = $min; $sl.Maximum = $max; $sl.SmallChange = $step; $sl.LargeChange = $step; $sl.TickFrequency = $step; $sl.IsSnapToTickEnabled = $true
+    $ss = Get-SliderStyle; if ($ss) { $sl.Style = $ss }
     $sl.Value = SE-N $key; $val.Text = $sl.Value.ToString($fmt, $inv); $sl.VerticalAlignment = 'Center'
-    $sl.Tag = @($key, $val, $fmt)
+    $sl.Tag = @($key, $val, $fmt, [double]$step)
+    if ($ThemeDefaults.ContainsKey($key)) { $sl.ToolTip = "Double-clic : valeur par défaut ($($ThemeDefaults[$key]))" }
     $sl.Add_ValueChanged({ param($s2, $e2) $t2 = $s2.Tag; $script:E[$t2[0]] = $s2.Value.ToString($t2[2], $inv); $t2[1].Text = $script:E[$t2[0]]; Update-Preview })
-    $null = $sp.Children.Add($val); $null = $sp.Children.Add($sl)
+    # clic n'importe où sur la piste : le bouton y saute et on peut continuer à glisser
+    $sl.Add_PreviewMouseLeftButtonDown({ param($s2, $e2)
+        try {
+            $tr = $s2.Template.FindName('PART_Track', $s2)
+            if (-not $tr -or -not $tr.Thumb -or $tr.Thumb.IsMouseOver -or $e2.ClickCount -gt 1) { return }
+            $st = $s2.Tag[3]; $v = $tr.ValueFromPoint($e2.GetPosition($tr))
+            $v = $s2.Minimum + [math]::Round(($v - $s2.Minimum) / $st) * $st
+            $s2.Value = [math]::Max($s2.Minimum, [math]::Min($s2.Maximum, $v)); $s2.UpdateLayout()
+            $ma = New-Object System.Windows.Input.MouseButtonEventArgs($e2.MouseDevice, $e2.Timestamp, [System.Windows.Input.MouseButton]::Left)
+            $ma.RoutedEvent = [System.Windows.UIElement]::MouseLeftButtonDownEvent; $ma.Source = $tr.Thumb
+            $tr.Thumb.RaiseEvent($ma); $e2.Handled = $true
+        } catch { }
+    })
+    # double-clic : retour à la valeur par défaut
+    $sl.Add_MouseDoubleClick({ param($s2, $e2)
+        $dk = $s2.Tag[0]
+        if ($ThemeDefaults.ContainsKey($dk)) { try { $s2.Value = [double]::Parse(($ThemeDefaults[$dk] -replace ',', '.'), $inv) } catch { } }
+    })
+    $null = $sp.Children.Add($badge); $null = $sp.Children.Add($sl)
     Add-Row $label $sp
 }
 function Add-Color($key, $label, $palette = $Swatches) {
@@ -4901,6 +5854,7 @@ function Add-Color($key, $label, $palette = $Swatches) {
 }
 function Add-Choice($key, $label, $opts) {
     $cb = New-Object System.Windows.Controls.ComboBox
+    $cs = Get-ComboStyle; if ($cs) { $cb.Style = $cs }
     foreach ($o in $opts) { $it = New-Object System.Windows.Controls.ComboBoxItem; $it.Content = $o[1]; $it.Tag = $o[0]; $null = $cb.Items.Add($it); if ($o[0] -eq $script:E[$key]) { $cb.SelectedItem = $it } }
     $cb.Tag = $key
     $cb.Add_SelectionChanged({ param($s2, $e2)
@@ -4935,13 +5889,14 @@ function Build-Form {
     Add-Section 'Identité'
     Add-Row 'Nom' (New-SetTextBox 'Name')
     Add-Section 'Fond'
-    Add-Choice 'Glass' 'Matière' @(@('2', 'Liquid Glass (Apple)'), @('1', 'Verre translucide'), @('0', 'Opaque'))
-    Add-Choice 'StreamVisible' 'Stream / captures' @(@('1', 'Visible (OBS, Discord…)'), @('0', 'Caché (verre plus fidèle)'))
+    Add-Choice 'Glass' 'Matière' @(@('2', 'Liquid Glass (Apple)'), @('3', 'Verre dépoli (flou)'), @('1', 'Verre translucide'), @('0', 'Opaque'))
+    Add-Choice 'StreamVisible' 'Stream / captures' @(@('2', 'Auto (visible seulement si OBS est ouvert)'), @('1', 'Toujours visible (OBS, Discord…)'), @('0', 'Toujours caché (vrai verre)'))
     Add-Choice 'LockPos' 'Déplacement' @(@('0', 'Clic-glisser pour le déplacer'), @('1', 'Position verrouillée'))
     Add-Choice 'Float' 'Position' @(@('1', 'Flottante (capsule)'), @('0', 'Collée en haut (encoche)'))
     Add-Color 'Background' 'Couleur' @('#000000', '#26282E', '#0D1A33', '#2A0F24', '#101114', '#F4F3EF', '#04101A', '#1E1030')
     Add-Slider 'BackgroundOpacity' 'Opacité' 0.2 1 0.05 '0.00'
     Add-Section 'Apparence'
+    Add-Choice 'WinTheme' 'Fenêtres et menus' @(@('dark', 'Sombre'), @('light', 'Clair'), @('auto', 'Comme Windows'))
     Add-Choice 'PillShape' 'Forme' @(@('pill', 'Pilule'), @('soft', 'Arrondie'), @('square', 'Carrée'))
     if ($script:E.Look -ne 'hud') { Add-Choice 'Outline' 'Contour' @(@('none', 'Aucun'), @('thin', 'Fin'), @('glow', 'Lumineux'), @('aurore', 'Aurore (couleur de la pochette)')) }
     Add-Choice 'IdleShow' 'Au repos, afficher' @(@('eyes', 'Les yeux'), @('clock', 'L''heure'), @('both', 'Les yeux et l''heure'))
@@ -5001,6 +5956,7 @@ function Build-Form {
     Add-Choice 'BarEyes' 'Yeux dans la barre' @(@('peek', 'De temps en temps'), @('always', 'Toujours'), @('none', 'Jamais'))
     Add-Choice 'BarClock' 'Heure dans la barre' @(@('0', 'Non'), @('1', 'Oui'))
     if ($script:E.Avatar -eq 'cat') { Add-Choice 'BarCat' 'Chat dans la barre' @(@('auto', 'Selon le style du chat'), @('almond', 'Yeux en amande'), @('nose', 'Amande + nez'), @('face', 'Visage complet'), @('kawaii', 'Chaton kawaii'), @('tigre', 'Tigré'), @('siamois', 'Siamois')) }
+    Add-Choice 'FxOnline' 'Taux de change' @(@('1', 'En ligne (Banque centrale européenne, 1 fois par jour)'), @('0', 'Jamais (pas de conversion de monnaies)'))
     Add-Choice 'UpdateCheck' 'Mises à jour' @(@('1', 'Vérifier à chaque démarrage'), @('0', 'Seulement quand je demande'))
     Add-Choice 'GameMode' 'Mode jeu' @(@('1', 'Trait noir quand un jeu est en plein écran'), @('0', 'Jamais'))
     Add-Row 'Raccourci' (New-SetTextBox 'Hotkey')
@@ -5019,10 +5975,14 @@ function Show-Settings {
         if ($script:setWin -and $script:setWin.IsVisible) { $script:setWin.Activate() | Out-Null; return }
         $script:E = [ordered]@{}; foreach ($k in $T.Keys) { $script:E[$k] = $T[$k] }
         $sw = [Windows.Markup.XamlReader]::Parse($script:setXaml); $script:setWin = $sw
+        Add-DarkStyles $sw; Set-DarkChrome $sw
+        $bSave = $sw.FindName('BtnSave'); $bSave.Tag = 'noflip'; $acS = Col $T.Accent; $bSave.Background = Br $T.Accent
+        $bSave.Foreground = Br $(if ((0.299 * $acS.R + 0.587 * $acS.G + 0.114 * $acS.B) -gt 150) { '#111114' } else { '#FFFFFF' })
         $script:F = $sw.FindName('Form'); $script:pvRow = $sw.FindName('PvRow'); $script:pvName = $sw.FindName('PvName')
         Build-Form; Update-Preview
         $sw.FindName('BtnCancel').Add_Click({ $script:setWin.Close() })
         $sw.FindName('BtnSave').Add_Click({ try { Save-Theme $script:E; $script:setWin.Close(); Restart-Nyx } catch { Log "Enregistrement : $_" } })
+        if (Ui-IsLight) { try { [NyxFlip]::Apply($sw) } catch { } }
         $sw.Show(); $sw.Activate() | Out-Null
     } catch { Log "Réglages : $_ $($_.ScriptStackTrace)" }
 }
@@ -5049,7 +6009,23 @@ $mainTimer.Add_Tick({ try { Tick } catch { Log "Tick : $_ $($_.ScriptStackTrace)
 $script:hwnd = [IntPtr]::Zero
 $script:snapMode = $false
 $script:glass = $null
-if ($glassMode -ge 2) { $script:glass = New-Object NyxGlass($win, $U.Pill, $U.Inner, $U.GlassImg, $U.GlassRim, [double]$PT, [double]$WinW, [bool]$float, [bool]$streamVisible) }
+if ($useCapture) { $script:glass = New-Object NyxGlass($win, $U.Pill, $U.Inner, $U.GlassImg, $U.GlassRim, [double]$PT, [double]$WinW, [bool]$float, [bool]$streamVisible); $script:glass.Frost = $frostMode }
+if ($useCapture -and $streamMode -eq 2) {
+    # mode auto : toutes les 10 s, on regarde si OBS (ou autre) est ouvert, et Nyx se rend visible ou se cache
+    $streamTimer = New-Object System.Windows.Threading.DispatcherTimer; $streamTimer.Interval = [TimeSpan]::FromSeconds(10)
+    $streamTimer.Add_Tick({
+        try {
+            $sv = Stream-AppRunning
+            if ($sv -ne $script:streamVisible) {
+                $script:streamVisible = $sv
+                if ($script:glass) { $script:glass.Below = $sv }
+                if (-not $script:snapMode -and $script:hwnd -ne [IntPtr]::Zero) { [void][NyxWin]::SetWindowDisplayAffinity($script:hwnd, $(if ($sv) { 0 } else { 0x11 })) }
+                Log $(if ($sv) { 'Logiciel de stream détecté : Nyx devient visible.' } else { 'Plus de stream : Nyx se cache des captures (vrai verre).' })
+            }
+        } catch { }
+    })
+    $streamTimer.Start()
+}
 $topTimer = New-Object System.Windows.Threading.DispatcherTimer
 $topTimer.Interval = [TimeSpan]::FromSeconds(2)
 $topTimer.Add_Tick({ if ($script:hwnd -ne [IntPtr]::Zero -and -not $S.typing) { [NyxWin]::Top($script:hwnd) }; if ($script:barOn -and $script:barHwnd) { [NyxWin]::Top($script:barHwnd) } })
