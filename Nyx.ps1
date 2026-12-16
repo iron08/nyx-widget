@@ -1149,6 +1149,20 @@ $win.Left = ([System.Windows.SystemParameters]::PrimaryScreenWidth - $WinW) / 2;
 $win.FontFamily = New-Object System.Windows.Media.FontFamily $T.Font
 
 $U.Pill.Width = N 'WidthIdle'; $U.Pill.Height = $CH
+function Mix-Hex($h1, $h2, [double]$k) {
+    # mélange de deux couleurs (k = part de la 2e)
+    $c1 = Col $h1; $c2 = Col $h2
+    '#{0:X2}{1:X2}{2:X2}' -f [int]($c1.R + ($c2.R - $c1.R) * $k), [int]($c1.G + ($c2.G - $c1.G) * $k), [int]($c1.B + ($c2.B - $c1.B) * $k)
+}
+function Lum-Hex($h) { $c = Col $h; (0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B) / 255 }
+function Safe-Tint($bg, $tint, $txt) {
+    # teinte du verre utilisable : si elle jure avec le fond (ex. blanc sur fond sombre avec texte clair), on la rapproche du fond
+    try {
+        $lb = Lum-Hex $bg; $lt = Lum-Hex $tint; $light = (Lum-Hex $txt) -gt 0.5
+        if (($light -and $lt - $lb -gt 0.2) -or (-not $light -and $lb - $lt -gt 0.2)) { return (Mix-Hex $bg $tint 0.15) }
+    } catch { }
+    $tint
+}
 function ColA($hex, $a) { $c = Col $hex; $c.A = [byte][math]::Round([math]::Max(0, [math]::Min(1, $a)) * 255); $c }
 function Grad($c1, $c2) {
     $g = New-Object System.Windows.Media.LinearGradientBrush
@@ -1201,7 +1215,7 @@ if ($useCapture) {
     $U.GlassRim.BorderBrush = $script:rimBr
 } elseif ($glassMode -ge 1) {
     # Effet verre : fond sombre translucide, léger reflet, liseré clair
-    $U.Pill.Background = Grad (ColA $T.GlassTint ($bgOp * 0.9)) (ColA $T.Background ($bgOp + 0.08))
+    $U.Pill.Background = Grad (ColA (Safe-Tint $T.Background $T.GlassTint $T.Text) ($bgOp * 0.9)) (ColA $T.Background ($bgOp + 0.08))
     $U.Pill.BorderBrush = Grad (ColA '#FFFFFF' 0.05) (ColA '#FFFFFF' 0.22)
     $U.Pill.BorderThickness = if ($float) { New-Object System.Windows.Thickness(1) } else { New-Object System.Windows.Thickness(1, 0, 1, 1) }
 } else {
@@ -3424,12 +3438,6 @@ try {
 } catch { Log "Danse : $_"; $script:dance = $null }
 
 # ------------------------- Fenêtres : presse-papiers et livre des commandes -------------------------
-function Mix-Hex($h1, $h2, [double]$k) {
-    # mélange de deux couleurs (k = part de la 2e)
-    $c1 = Col $h1; $c2 = Col $h2
-    '#{0:X2}{1:X2}{2:X2}' -f [int]($c1.R + ($c2.R - $c1.R) * $k), [int]($c1.G + ($c2.G - $c1.G) * $k), [int]($c1.B + ($c2.B - $c1.B) * $k)
-}
-function Lum-Hex($h) { $c = Col $h; (0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B) / 255 }
 function Popup-Brushes {
     # fond des fenêtres (jeux, calendrier, convertisseur…) : toujours lisible avec la couleur du texte,
     # même si la teinte du verre est très différente du fond (ex. teinte blanche + fond noir)
@@ -5470,7 +5478,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
-    '1.4.7.1' = 'Les fenêtres (jeux, calendrier, convertisseur…) restent lisibles quel que soit le thème'
+    '1.4.7.1' = 'Fenêtres et verre translucide lisibles quel que soit le thème, réglage « Teinte du verre »'
     '1.4.7' = 'Convertisseur, Liquid Glass plus réaliste, verre dépoli, mode stream auto, menus et réglages redessinés, mode clair des fenêtres'
     '1.4.6.2' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
@@ -5655,7 +5663,7 @@ function New-PvCapsule($cfg, [bool]$music) {
         $pl.Background = GradStops 0 0 0 1 @(@('#FFFFFF', 0.28, 0), @($cfg.Background, ($op * 0.6), 0.45), @($cfg.Background, $op, 1))
         $pl.BorderBrush = GradStops 0 0 1 1 @(@('#FFFFFF', 0.75, 0), @('#FFFFFF', 0.12, 0.35), @('#FFFFFF', 0.45, 1)); $pl.BorderThickness = New-Object System.Windows.Thickness(1.2)
     } elseif ($gm -ge 1) {
-        $pl.Background = Grad (ColA $cfg.GlassTint ($op * 0.9)) (ColA $cfg.Background ([math]::Min(1, $op + 0.08)))
+        $pl.Background = Grad (ColA (Safe-Tint $cfg.Background $cfg.GlassTint $cfg.Text) ($op * 0.9)) (ColA $cfg.Background ([math]::Min(1, $op + 0.08)))
         $pl.BorderBrush = Grad (ColA '#FFFFFF' 0.05) (ColA '#FFFFFF' 0.22); $pl.BorderThickness = New-Object System.Windows.Thickness(1)
     } else { $pl.Background = Br $cfg.Background $op }
     $ol = if ($lk -eq 'hud') { 'hud' } else { [string]$cfg.Outline }
@@ -5899,7 +5907,10 @@ function Build-Form {
         $b = New-Object System.Windows.Controls.Button; $b.Content = $pn; $b.Padding = New-Object System.Windows.Thickness(12, 5, 12, 5)
         $b.Margin = New-Object System.Windows.Thickness(0, 0, 6, 6); $b.Background = Br '#2C2C34'; $b.Foreground = Br '#FFFFFF'; $b.BorderThickness = New-Object System.Windows.Thickness(0)
         $b.Tag = $pn
-        $b.Add_Click({ param($s2, $e2) $pr = $Presets[$s2.Tag]; foreach ($k in $pr.Keys) { $script:E[$k] = $pr[$k] }; Build-Form; Update-Preview })
+        $b.Add_Click({ param($s2, $e2) $pr = $Presets[$s2.Tag]; foreach ($k in $pr.Keys) { $script:E[$k] = $pr[$k] }
+            # un style sans teinte de verre ne doit pas garder celle du style d'avant (ex. le blanc de « Clair »)
+            if (-not $pr.ContainsKey('GlassTint') -and $pr.ContainsKey('Background')) { $script:E.GlassTint = Mix-Hex $pr.Background $(if ((Lum-Hex $pr.Background) -lt 0.5) { '#FFFFFF' } else { '#000000' }) 0.12 }
+            Build-Form; Update-Preview })
         $null = $wp.Children.Add($b)
     }
     $null = $script:F.Children.Add($wp)
@@ -5911,6 +5922,7 @@ function Build-Form {
     Add-Choice 'LockPos' 'Déplacement' @(@('0', 'Clic-glisser pour le déplacer'), @('1', 'Position verrouillée'))
     Add-Choice 'Float' 'Position' @(@('1', 'Flottante (capsule)'), @('0', 'Collée en haut (encoche)'))
     Add-Color 'Background' 'Couleur' @('#000000', '#26282E', '#0D1A33', '#2A0F24', '#101114', '#F4F3EF', '#04101A', '#1E1030')
+    Add-Color 'GlassTint' 'Teinte du verre' @('#3A3A42', '#2A2C33', '#1E2A40', '#2A1640', '#3A1E18', '#16302A', '#FFFFFF', '#D8D6D0')
     Add-Slider 'BackgroundOpacity' 'Opacité' 0.2 1 0.05 '0.00'
     Add-Section 'Apparence'
     Add-Choice 'WinTheme' 'Fenêtres et menus' @(@('dark', 'Sombre'), @('light', 'Clair'), @('auto', 'Comme Windows'))
