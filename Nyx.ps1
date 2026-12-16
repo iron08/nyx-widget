@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.7'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.7.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -3424,9 +3424,25 @@ try {
 } catch { Log "Danse : $_"; $script:dance = $null }
 
 # ------------------------- Fenêtres : presse-papiers et livre des commandes -------------------------
+function Mix-Hex($h1, $h2, [double]$k) {
+    # mélange de deux couleurs (k = part de la 2e)
+    $c1 = Col $h1; $c2 = Col $h2
+    '#{0:X2}{1:X2}{2:X2}' -f [int]($c1.R + ($c2.R - $c1.R) * $k), [int]($c1.G + ($c2.G - $c1.G) * $k), [int]($c1.B + ($c2.B - $c1.B) * $k)
+}
+function Lum-Hex($h) { $c = Col $h; (0.299 * $c.R + 0.587 * $c.G + 0.114 * $c.B) / 255 }
 function Popup-Brushes {
+    # fond des fenêtres (jeux, calendrier, convertisseur…) : toujours lisible avec la couleur du texte,
+    # même si la teinte du verre est très différente du fond (ex. teinte blanche + fond noir)
+    $base = $T.Background; $top = Mix-Hex $T.Background $T.GlassTint 0.3
+    $txtLight = (Lum-Hex $T.Text) -gt 0.5
+    foreach ($nm in 'base', 'top') {
+        $hc = Get-Variable -Name $nm -ValueOnly; $lv = Lum-Hex $hc
+        if ($txtLight -and $lv -gt 0.28) { $hc = Mix-Hex $hc '#000000' (1 - 0.28 / $lv) }          # texte clair : fond assez sombre
+        elseif (-not $txtLight -and $lv -lt 0.72) { $hc = Mix-Hex $hc '#FFFFFF' ((0.72 - $lv) / (1 - $lv)) }   # texte foncé : fond assez clair
+        Set-Variable -Name $nm -Value $hc
+    }
     @{
-        Bg  = GradStops 0 0 0 1 @(@($T.GlassTint, 0.97, 0), @($T.Background, 0.97, 1))
+        Bg  = GradStops 0 0 0 1 @(@($top, 0.97, 0), @($base, 0.97, 1))
         Rim = GradStops 0 0 1 1 @(@('#FFFFFF', 0.45, 0), @('#FFFFFF', 0.06, 0.5), @('#FFFFFF', 0.25, 1))
     }
 }
@@ -5454,6 +5470,7 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
+    '1.4.7.1' = 'Les fenêtres (jeux, calendrier, convertisseur…) restent lisibles quel que soit le thème'
     '1.4.7' = 'Convertisseur, Liquid Glass plus réaliste, verre dépoli, mode stream auto, menus et réglages redessinés, mode clair des fenêtres'
     '1.4.6.2' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
