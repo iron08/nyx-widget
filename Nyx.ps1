@@ -6,7 +6,7 @@
 #  Personnalisation : theme.txt
 # =====================================================================
 $ErrorActionPreference = 'Stop'
-$NyxVersion = '1.4.7.1'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
+$NyxVersion = '1.4.7.2'   # à augmenter à chaque publication sur GitHub (ex. 1.4.1) : c'est ce que les autres Nyx comparent
 $dir = $PSScriptRoot
 # Les données de l'utilisateur vivent dans %APPDATA%\Nyx : partagées par toutes les copies de Nyx
 # (dossier de dev, version installée, debug) et jamais écrasées par une mise à jour.
@@ -5478,7 +5478,8 @@ $script:updTimer.Add_Tick({
 })
 # Nouveautés de chaque version (affichées après une mise à jour, ou avec « nouveautés »)
 $NyxNews = [ordered]@{
-    '1.4.7.1' = 'Fenêtres et verre translucide lisibles quel que soit le thème, réglage « Teinte du verre »'
+    '1.4.7.2' = 'Verre translucide lisible quel que soit le thème, nouveau réglage « Teinte du verre »'
+    '1.4.7.1' = 'Fenêtres (jeux, calendrier, convertisseur…) lisibles quel que soit le thème'
     '1.4.7' = 'Convertisseur, Liquid Glass plus réaliste, verre dépoli, mode stream auto, menus et réglages redessinés, mode clair des fenêtres'
     '1.4.6.2' = 'Calendrier (dis « calendrier ») et correction de « événement … le 20/12 »'
     '1.4.6' = 'Calculatrice (dis « calculatrice ») et calculs plus malins : 6 000 / 24 000 000, modulo, puissances, racines'
